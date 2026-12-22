@@ -19,9 +19,8 @@ body{display:flex;align-items:center;justify-content:center;background:radial-gr
 #w-date b{font-weight:400;position:absolute;left:0;top:0;transition:opacity .22s ease,transform .3s ease;white-space:nowrap}
 #w-date.gold{color:#f3c874}
 #w-row6{top:12.6%}
-#w-surprise{bottom:calc(92*var(--u))}
-#w-ending{bottom:calc(74*var(--u))}
-#w-ending span.p{display:block;margin-top:calc(9*var(--u))}
+#w-surprise,#w-ending{top:0}
+#w-ending span.p{display:block;margin-top:calc(var(--gap,9)*var(--u))}
 #w-ending span.p span.l{opacity:0}
 #w-ending span.p.on span.l{opacity:1;transform:none}
 button{position:absolute;border:0;padding:calc(12*var(--u));margin:0;background:none;color:#f0e7d6;opacity:0;transition:opacity 1.2s ease;cursor:pointer;line-height:0;pointer-events:none}

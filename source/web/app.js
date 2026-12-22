@@ -41,28 +41,41 @@ class Reel{ static k=0;
 
 /* ───────── 画面大小 ───────── */
 const FW=28.4, FH=28.4*2676/1236; let W=1,H=1,asp=2.165;
+/* 电脑这类低分屏按整数倍多画一些再缩小，布纹才不会起波纹 */
 function size(){ const iw=innerWidth, ih=innerHeight, wide=iw/ih>.64; let w=iw,h=ih; if(wide){ h=ih; w=Math.round(ih*1236/2676); } stage.style.width=w+'px'; stage.style.height=h+'px';
-  const d=Math.min(devicePixelRatio||1,3), k=Math.min(1,Math.sqrt(5.4e6/(w*h*d*d))); W=w; H=h; asp=h/w; const cw=Math.round(w*d*k), ch=Math.round(h*d*k); if(cv.width!==cw||cv.height!==ch){ cv.width=cw; cv.height=ch; }
+  const pr=Math.min(devicePixelRatio||1,3), d=pr<2?pr*Math.ceil(2/pr):pr, k=Math.min(1,Math.sqrt(5.4e6/(w*h*d*d))); W=w; H=h; asp=h/w; const cw=Math.round(w*d*k), ch=Math.round(h*d*k); if(cv.width!==cw||cv.height!==ch){ cv.width=cw; cv.height=ch; }
   stage.style.setProperty('--u',clamp(w/412,.72,1.5)+'px'); U=clamp(w/412,.72,1.5); fitAll(); wake(); }
 const wake=()=>{ if(scene===Night&&S.still){ S.still=false; S.t=34; } };   // 结尾静止后不再重画；尺寸变了或切回来时要补画一次
 let U=1;
 const cover=()=>Math.min(FW,FH/asp);
-/* 全景：屏幕比样图矮时，开场对准包裹，拉远时留出上边 */
-const wideCam=(kind)=>{ const w=cover(), h=w*asp; const y=kind==='bow'?clamp(5.9,6.3-FH/2+h/2,6.3+FH/2-h/2):6.3+FH/2-h/2; return {x:11,y,w}; };
+/* 全景。开场对准包裹；揭晓和结尾从上边对齐。屏幕比样图矮（浏览器上下有工具栏）时镜头稍微退后，左右多露一点布，让织片、线和字都放得下 */
+const wideCam=kind=>{ if(kind==='bow'){ const w=cover(), h=w*asp; return {x:11,y:clamp(5.9,6.3-FH/2+h/2,6.3+FH/2-h/2),w}; }
+  const s=clamp((2.165-asp)/.4,0,1), w=Math.min(mix(FW,32.2,s),FH/asp), h=w*asp, top=Math.min(6.3+FH/2,30.05+h*mix(.1137,mix(.055,.08,clamp((asp-1.55)/.215,0,1)),s)); return {x:11,y:Math.max(top-h/2,6.3-FH/2+h/2),w}; };
 const closeCam=(t,x=10,w=10)=>{ const j=Math.max(0,t), h=w*asp; return {x,y:clamp(K.ny(j)+h*.38-h/2,-13.35+h/2,36.98-h/2),w}; };   // 不越过布的上下边
 const lerpCam=(a,b,k)=>{ const w=a.w*Math.pow(b.w/a.w,k), q=Math.abs(b.w-a.w)<1e-6?k:(w-a.w)/(b.w-a.w); return {x:mix(a.x,b.x,q),y:mix(a.y,b.y,q),w}; };
 
 /* ───────── 文字 ───────── */
 const EMO=/(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?|[\u{1F3FB}-\u{1F3FF}])*)/gu;
 function lines(el,text){ el.textContent=''; String(text).split('\n').forEach((s,i)=>{ const l=document.createElement('span'); l.className='l'; l.style.transitionDelay=i*.32+'s'; for(const p of s.split(EMO)){ if(!p) continue; if(/\p{Extended_Pictographic}/u.test(p)&&!/^[\d#*]/.test(p)){ const e=document.createElement('span'); e.className='e'; e.textContent=p; l.append(e); } else l.append(p); } el.append(l); }); }
+const widest=el=>{ let m=0; el.style.whiteSpace='pre'; for(const l of el.querySelectorAll('.l')){ const r=document.createRange(); r.selectNodeContents(l); m=Math.max(m,r.getBoundingClientRect().width); } el.style.whiteSpace=''; return m; };
 /* 先按正常字号放；一行放不下就略缩小；再放不下才折行，保证任何字数都不会被截断 */
 function fit(el,base,maxH){ const avail=el.clientWidth, ls=[...el.querySelectorAll('.l')]; if(!ls.length||!avail) return;
-  const wmax=()=>{ let m=0; el.style.whiteSpace='pre'; for(const l of ls){ const r=document.createRange(); r.selectNodeContents(l); m=Math.max(m,r.getBoundingClientRect().width); } el.style.whiteSpace=''; return m; };
-  let k=1; for(;k>.795;k-=.04){ el.style.fontSize=base*U*k+'px'; if(wmax()<=avail+.5) break; } if(k<=.795) k=.88;
+  let k=1; for(;k>.795;k-=.04){ el.style.fontSize=base*U*k+'px'; if(widest(el)<=avail+.5) break; } if(k<=.795) k=.88;
   for(;k>.4;k-=.04){ el.style.fontSize=base*U*k+'px'; if(el.scrollHeight<=maxH+1) break; } }
 const words={opening:$('w-opening'),row6:$('w-row6'),surprise:$('w-surprise'),ending:$('w-ending'),date:$('w-date')};
 function setWords(){ lines(words.opening,TEXT.opening); lines(words.row6,TEXT.row6); lines(words.surprise,TEXT.surprise); words.ending.textContent=''; for(const t of TEXT.ending){ const p=document.createElement('span'); p.className='p'; lines(p,t); words.ending.append(p); } }
-function fitAll(){ if(!words.opening.childNodes.length) return; const topOf=el=>el.offsetTop; fit(words.opening,25,H*.17); fit(words.row6,25,H*.165); fit(words.surprise,25,H*.25); fit(words.ending,23,H*(asp<2?.27:.33)); words.date.style.fontSize=18*U+'px'; }
+/* 全景里那根线的下沿（画面坐标）。揭晓和结尾的字放在它下面，不压在线上 */
+const YARN=[[-1,-3.6],[.5,-5.4],[2.4,-6.5],[5.5,-7.05],[7.9,-6.7],[11.6,-5.95],[14.3,-6.2],[17.1,-7],[19.8,-8],[21.7,-8.8],[22.6,-9.6],[23.5,-10.6],[24.4,-12.1],[25.4,-15.6],[26.2,-24]];
+const yarnLow=(a,b)=>{ const at=x=>{ let i=1; while(i<YARN.length-1&&YARN[i][0]<x) i++; const p=YARN[i-1], q=YARN[i]; return mix(p[1],q[1],clamp((x-p[0])/(q[0]-p[0]),0,1)); }; return Math.min(at(a),at(b),...YARN.filter(p=>p[0]>a&&p[0]<b).map(p=>p[1])); };
+/* 每一行字真正占的位置：左、右、上（相对这一段的顶）*/
+function boxes(el){ const L=stage.getBoundingClientRect().left, f=parseFloat(el.style.fontSize), out=[]; for(const l of el.querySelectorAll('.l')){ const g=document.createRange(), y=l.getBoundingClientRect().top; g.selectNodeContents(l); for(const r of g.getClientRects()) if(r.width>1) out.push([r.left-L,r.right-L,l.offsetTop+r.top-y+(r.height-f)/2]); } return [out,f]; }
+/* 放在线的下面，离底边 rest；放不下就先收紧行距，再略缩小，再折行；改得特别长时才允许盖到线上 */
+function place(el,base,rest,maxH){ if(!el.clientWidth||!el.querySelector('.l')) return; const c=wideCam('knit'), h=c.w*asp, inset=Math.max(0,parseFloat(getComputedStyle($('again')).bottom)-20*U)||0; el.style.bottom='auto'; el.style.top='0px'; const top=y=>{ el.style.top=y+'px'; };
+  for(const wrap of [0,1]) for(const [lh,gap,min] of [[1.72,9,.92],[1.56,5,.8]]) for(let k=1;k>min-.01;k-=.04){ el.style.lineHeight=lh; el.style.setProperty('--gap',gap); el.style.fontSize=base*U*k+'px'; const [bs,f]=boxes(el), hh=el.offsetHeight; if(!wrap&&widest(el)>el.clientWidth+.5) continue;
+    let y=0; for(const b of bs) y=Math.max(y,(c.y+h/2-yarnLow(c.x-c.w/2+b[0]/W*c.w,c.x-c.w/2+b[1]/W*c.w))/h*H+.32*f-b[2]);
+    const last=bs[bs.length-1], low=(el===words.ending&&last&&last[1]>W-58*U?64:30)*U+inset; if(y+hh<=H-low){ top(Math.max(y,H-rest*U-inset-hh)); return; } }
+  el.style.lineHeight=''; el.style.removeProperty('--gap'); fit(el,base,maxH); top(H-rest*U-inset-el.offsetHeight); }
+function fitAll(){ if(!words.opening.childNodes.length) return; fit(words.opening,25,H*.17); fit(words.row6,25,H*.165); place(words.surprise,25,92,H*.25); place(words.ending,23,74,H*(asp<2?.27:.33)); words.date.style.fontSize=18*U+'px'; }
 const say=k=>{ const c=words[k].classList; c.remove('off'); c.add('on'); }, hush=k=>{ const c=words[k].classList; if(c.contains('on')){ c.remove('on'); c.add('off'); } };
 const day0=(()=>{ const [y,m,d]=DATES.start.split('-').map(Number); return [y,m-1,d]; })();
 const dateText=j=>{ const d=new Date(day0[0],day0[1],day0[2]+j-1); return DATES.format(d.getMonth()+1,d.getDate()); };
@@ -156,7 +169,7 @@ const drawPiece=a=>{ if(a>0) drawFull(G,{f:[.3,.3,.4,.5],top:.5,a}); };   // 近
 function treeFill(p){ if(p<=0) return; G.warp=[K.W0,K.W1,99,0]; if(p>=1.15) G.draw('tree',{}); else G.draw('tree',{g:[4.42,.72,p*32,1]}); }
 const Night={
   enter(){ S={t:0,n:0}; hush('surprise'); Sound.night(); },
-  update(dt){ S.t+=dt; const at=[3.6,6.6,10.0]; const ps=words.ending.querySelectorAll('.p'); for(let i=0;i<ps.length;i++) if(S.t>(at[i]!=null?at[i]:10+3*(i-2))) ps[i].classList.add('on'); const end=ps.length>3?10+3*(ps.length-3):10; if(S.t>end+4.5&&!S.bye) $('again').classList.add('on'); for(let i=0;i<FULLN;i++) drop('full_'+i); if(S.t>6.2) drop('base_day','tree'); if(S.t>40) S.still=true; setTimeout(()=>{ if(scene===Night&&S.still) awake(false); },30000); },
+  update(dt){ S.t+=dt; const at=[3.6,6.6,10.0]; const ps=words.ending.querySelectorAll('.p'); for(let i=0;i<ps.length;i++) if(S.t>(at[i]!=null?at[i]:10+3*(i-2))) ps[i].classList.add('on'); const end=ps.length>3?10+3*(ps.length-3):10; if(S.t>end+4.5&&!S.bye) $('again').classList.add('on'); for(let i=0;i<FULLN;i++) drop('full_'+i); if(S.t>6.2) drop('base_day','tree'); if(S.t>40&&!S.still){ S.still=true; setTimeout(()=>{ if(scene===Night&&S.still) awake(false); },30000); } },
   draw(){ G.cam=wideCam('knit'); G.cam.w*=1-.012*ss(0,30,S.t); G.light=NOL.slice(); G.begin(); if(S.t<6.2){ G.draw('base_day'); treeFill(2); } const p=clamp(S.t/5.6,0,1); G.draw('night',{a:1,n:p<1?[11,16,p*p*(3-2*p),.0032]:[0,0,0,0]}); }
 };
 
@@ -198,7 +211,7 @@ async function fonts(){ if(!self.FontFace) return; const add=async(n,r)=>{ const
 if(location.hash.includes('debug')) self.YARA={Sound,get scene(){return document.documentElement.dataset.scene},get S(){return S},get G(){return G},go:n=>go(ALL[n]),ALL,need,set dbg(f){DBG=f},M,fitAll,setWords,size};
 async function start(){
   setWords(); await fonts();
-  try{ G=new GL(cv); }catch(e){ size(); return Plain.start({M,bytes,say,hush,words,date:j=>{ showDate(j); words.date.classList.toggle('on',j>0); }}); }
+  try{ G=new GL(cv); }catch(e){ size(); return Plain.start({M,bytes,say,hush,words,cam:wideCam,date:j=>{ showDate(j); words.date.classList.toggle('on',j>0); }}); }
   G.rects={}; for(const n in M.img) G.rects[n]=M.img[n].r;
   cv.addEventListener('webglcontextlost',e=>{ e.preventDefault(); lost=true; }); cv.addEventListener('webglcontextrestored',()=>{ G.tex={}; G.init(); lost=false; wake(); for(const r of [S.reel,S.old,Open.r]) if(r) r.reset(); need(...({Bow:['parcel'],Open:['opened'],Push:['opened'],Knit:[],Reveal:['base_day','tree','night'],Night:['night','base_day','tree']}[Object.keys(ALL).find(k=>ALL[k]===scene)]||[])); if(scene===Reveal) for(let i=0;i<FULLN;i++) need('full_'+i); });
   size(); bind(); requestAnimationFrame(frame); if(location.hash.includes('skip')){ go(Knit); $('dark').style.opacity=0; } else await first(); Sound.prepare(bytes,M.snd); pack('pull').then(()=>pack('open')).then(()=>pack('knit')).then(()=>pack('end'));

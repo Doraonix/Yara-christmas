@@ -9,7 +9,7 @@ def width(n): return WIDTH.get(n) or next((v for k,v in WIDTH.items() if k.endsw
 def shots():
     d={}
     for f in sorted(glob.glob(OUT+'*.log'),key=os.path.getmtime):
-        for m in re.finditer(r'SHOT (\S+) px=\((\d+),(\d+),(\d+),(\d+)\)',open(f).read()):
+        for m in re.finditer(r'SHOT (\S+) px=\((-?\d+),(\d+),(\d+),(\d+)\)',open(f).read()):
             n,l,t,r,b=m.groups(); n=os.path.splitext(os.path.basename(n))[0]; fw=width(n); fh=int(round(fw*2676/1236)); p=fw/FW
             X=lambda x:(int(x)-fw/2)/p+CX; Y=lambda y:CY-(int(y)-fh/2)/p
             d[n]=[X(l),Y(b),X(r),Y(t)]
