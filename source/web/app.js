@@ -106,12 +106,15 @@ const Bow={ // 包裹：手指拖多远，线就抽出来多少；松手或点�
   up(){ if(S.mode==='drag') this.go(); },
   draw(){ G.cam=wideCam('bow'); G.begin(); G.draw('parcel'); const i=Math.floor(S.i), f=S.mode==='run'?0:ss(.18,.82,S.i-i); let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(!a) return; const b=f>.002?S.reel.tex(Math.min(i+1,M.pull.length-1),i):null; G.pair(a,b||a,b?f:0); S.last=a; }
 };
+const OT=M.open.map(n=>+n.slice(-3)-1);              // 每张图是第几帧（一秒 30 帧）。布几乎不动时隔三帧才有一张
 const Open={ // 布打开
+  at(t){ let i=0; while(i<OT.length-1&&OT[i+1]<=t) i++; return i; },
   warm(){ if(!this.r||this.r.dead) this.r=new Reel(M.open); this.r.want(0,5,0); },
   ready(){ this.warm(); return this.r.has(0)&&this.r.has(1)&&this.r.has(2); },
   enter(prev){ const old=prev&&prev.reel, last=prev&&prev.last; S={t:0,reel:this.r,old,last,k:0}; Sound.fx('cloth'); need('opened'); },
-  update(dt){ const n=S.t+dt*30, m=M.open.length; if(S.reel.has(Math.min(m-1,Math.floor(n)))) S.t=n; S.reel.want(Math.min(m-1,Math.floor(S.t)),7,0); if(S.t>4&&S.old){ S.old.end(); S.old=null; drop('parcel'); } Push.warm(); if(S.t>=m-1){ S.t=m-1; S.r=(S.r||0)+dt; if(S.r>.12&&need('opened')) go(Push); } },
-  draw(){ G.cam=wideCam('bow'); G.begin(); const i=Math.min(M.open.length-1,Math.floor(S.t)); if(S.old&&S.t<3){ G.draw('parcel'); G.pair(S.last,S.last,0); } let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(a){ G.draw(a,{a:S.old&&S.t<3?clamp((S.t+1)/3,0,1):1}); S.end=a; } }
+  update(dt){ const s=S, m=OT.length-1, n=Math.min(s.t+dt*30,OT[m]), i=this.at(n); if(s.reel.has(i)&&(i===m||OT[i+1]-OT[i]<2||s.reel.has(i+1))) s.t=n; s.reel.want(this.at(s.t),7,0); if(s.t>4&&s.old){ s.old.end(); s.old=null; drop('parcel'); } Push.warm(); if(s.t>=OT[m]){ s.r=(s.r||0)+dt; if(s.r>.2&&need('opened')) go(Push); } },
+  draw(){ G.cam=wideCam('bow'); G.begin(); const s=S, i=this.at(s.t), gap=(OT[i+1]||0)-OT[i], f=gap>1?(s.t-OT[i])/gap:0; if(s.old&&s.t<3){ G.draw('parcel'); G.pair(s.last,s.last,0); } let a=s.reel.tex(i); if(!a){ const n=s.reel.near(i); a=n==null?null:s.reel.tex(n); } if(!a) return; s.end=a;
+    const b=f>.01?s.reel.tex(i+1,i):null; if(b) G.pair(a,b,f); else G.draw(a,{a:s.old&&s.t<3?clamp((s.t+1)/3,0,1):1}); }
 };
 const Push={ // 推近到织针
   list:['linen_a','linen_b','strip_00','strip_00b','hitch','strand_l','tip_l','tip_r','shade_l','shade_r','strand_h','strip_01','strip_02','mask_01','mask_02','full_0','full_1'],

@@ -72,6 +72,18 @@ def patch(name,src,clean,q=74,box=None,thr=4.5,grow=3,fade=None):
     if len(ys)==0: return
     t,bm,l,rt=ys.min(),ys.max()+1,xs.min(),xs.max()+1; px=(r[2]-r[0])/a.shape[1]; a=a[t:bm,l:rt]; al=al[t:bm,l:rt]; r=[r[0]+l*px,r[3]-bm*px,r[0]+rt*px,r[3]-t*px]
     save(name,np.where(al[...,None]>0,a,0),al,q=q,aq=80); note(name,r,1)
+def steady(prefix,q=76,tol=2.0):
+    """a run of whole frames. Whatever has not really changed since the frame before is taken over from it, and the whole picture is
+    compressed evenly, so that cloth at rest does not shimmer. All frames are done again when one of them is new"""
+    import subprocess,shutil; names=sorted(n for n in S if n.startswith(prefix) and os.path.exists(OUT+n+'.png') and os.path.getsize(OUT+n+'.png'))
+    if not any(fresh(n,n) for n in names): return
+    prev=None; tmp=OUT+'_steady.png'
+    for n in names:
+        a=grade(load(n)[0]); a=a if prev is None else np.where((np.abs(a-prev).max(2)*255<tol)[...,None],prev,a); prev=a; im=Image.fromarray((a*255+.5).astype(np.uint8))
+        if shutil.which('cwebp'): im.save(tmp,compress_level=1); subprocess.run(['cwebp','-quiet','-m','6','-q',str(q),'-segments','1','-sns','0',tmp,'-o',DST+n+'.webp'],check=True)
+        else: im.save(DST+n+'.webp',quality=q,method=6)
+        note(n,S[n])
+    if os.path.exists(tmp): os.remove(tmp)
 _pl={}
 def plate(clean,r,a):
     """the matching part of the clean plate. The renderer may round a crop by one pixel, so find the exact place by comparing the background"""
@@ -102,7 +114,7 @@ def main():
     # opening
     plain('parcel',q=92,m=1); plain('opened',q=90,m=1)      # 停留最久的几张压得轻一些
     for f in sorted(glob.glob(OUT+'pull_*.png')): n=os.path.splitext(os.path.basename(f))[0]; patch(n,n,'parcel_1236',q=72)
-    for f in sorted(glob.glob(OUT+'open_*.png')): plain(os.path.splitext(os.path.basename(f))[0],q=66)
+    steady('open_')
     # reveal and ending
     patch('tree','tree_day','base_day',q=92,thr=7,grow=2); plain('base_day',q=92,m=1); plain('night',q=92,m=1)
     json.dump(meta,open(META,'w'),indent=0,sort_keys=True)

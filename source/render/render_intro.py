@@ -37,10 +37,12 @@ def opening(t,name,fw=FWO,spp=10,th=4,blur=True):
         dv=(np.concatenate([p.reshape(-1,3) for p,_,_ in line(s1,b)])-np.concatenate([p.reshape(-1,3) for p,_,_ in line(s0,a)]))*2; m=np.linalg.norm(dv,axis=1); velocity(s,np.where(m[:,None]<4,dv,0))      # (points that jump round the edge do not smear)
     shoot(name,(CX-FW/2,CX+FW/2,CY-FH/2,CY+FH/2),fw=fw,spp=spp)
 OPEN_FPS=30
+# 要渲的帧。44、45 和 68 以后布几乎不动，每三帧留一张，网页在中间平滑过渡；86 起已经完全静止，直接用 opened
+OPEN_LIST=[*range(1,44),46,*range(47,68),70,73,76,79,82,85]
 def jobs():
     L=[('parcel_1236.png',lambda: parcel('parcel_1236.png',1236,20)),('parcel.png',lambda: parcel('parcel.png',FWS,28)),('opened.png',lambda: opening(OPEN_T,'opened.png',FWS,28,blur=False))]
     for i,k in enumerate(pull_list()): L.append((f'pull_{i:03d}.png',(lambda i=i,k=k: pull(i,k,f'pull_{i:03d}.png',fast=k>=len(F)))))
-    for i in range(1,int(OPEN_T*OPEN_FPS)+1): L.append((f'open_{i:03d}.png',(lambda i=i: opening(i/OPEN_FPS,f'open_{i:03d}.png'))))
+    for i in OPEN_LIST: L.append((f'open_{i:03d}.png',(lambda i=i: opening(i/OPEN_FPS,f'open_{i:03d}.png'))))
     return L
 if __name__=='__main__':
     a=sys.argv[1:]
