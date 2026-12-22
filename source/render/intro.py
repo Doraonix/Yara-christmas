@@ -27,13 +27,13 @@ def cloth_state(top=0.,bot=0.,left=0.,right=0.,tie=1.,nu=455,nv=640):
         lead=1-.16*((V-4.)/28.)**2+.05*noise1(V,3+sg,.22)                               # the hand holds the flap near the middle
         lead=lead+(1-lead)*sst(.72,1.,p); pp=np.clip(p*1.10*lead,0,1); R=np.where(p<=0,ridge*.5+0*pp,ridge*.5*(1-sst(0,.25,pp))+(.20+3.0*np.sin(np.pi*pp)**.9)*sst(0,.25,pp)*(1-sst(.86,1,pp)*.9))
         c=(SIDE if sg<0 else SIDE_R)*pp; xo,zo,nx,_=roll(s,c,R); X=np.where(m,KX+sg*(HX+xo),X); Zs=np.where(m,zo+lift_n*(1-sst(.05,.45,pp)),Zs)
-    ef=np.where(U>KX+HX,u[-1]-U,9.); Zs=Zs-.17*sst(.46,.0,ef)                          # the hem of the right flap bends down and catches the light, so that it reads as lying on top
+    bend=.17*sst(.46,.0,np.where(U>KX+HX,u[-1]-U,9.))                                    # the hem of the right flap bends down and catches the light, so that it reads as lying on top
     # --- 2. top and bottom flaps carry the folded sides with them
-    Y=V.copy(); Z=Zs.copy(); rest_=np.zeros_like(U)
+    Y=V.copy(); Z=Zs-bend; rest_=np.zeros_like(U)
     for sg,h,L,p,Rc in ((1,HY1,TOPL,top,.66),(-1,-HY0,BOTL,bot,.55)):
         s=V*sg-h; m=s>0; lead=1-.13*((X-KX)/11.)**2*np.sign(1)+.035*noise1(X,11+sg,.35)
         lead=lead+(1-lead)*sst(.72,1.,p); pp=np.clip(p*1.10*lead,0,1); Rk=Rc; R=Rk*(1-sst(0,.3,pp))+(.25+4.4*np.sin(np.pi*pp)**.85)*sst(0,.3,pp)*(1-sst(.86,1,pp)*.9) if p>0 else np.full_like(X,Rk)
-        c=L*pp; yo,zo,ny,nz=roll(s,c,R); Y=np.where(m,sg*(h+yo+Zs*ny),Y); Z=np.where(m,zo+Zs*nz,Z); rest_=np.where(m,sst(0,1.6,s-c-np.pi*R),rest_)
+        c=L*pp; yo,zo,ny,nz=roll(s,c,R); Zb=Zs-bend*np.clip(nz,0,1); Y=np.where(m,sg*(h+yo+Zb*ny),Y); Z=np.where(m,zo+Zb*nz,Z); rest_=np.where(m,sst(0,1.6,s-c-np.pi*R),rest_)
     ax_=np.abs(X-KX); Z=Z+rest_*(.50*np.exp(-((Y-needle_y(0))/1.25)**2)*sst(HX+.2,HX-1.2,ax_)+.42*np.exp(-((X-9.5)/1.0)**2-((Y-needle_y(0))/1.0)**2))         # they lie on something long and straight
     # --- 3. soft body of the closed parcel: a pillow squeezed by the yarn, with gathers running away from it
     clo=(1-sst(.0,.35,max(top,bot)))
