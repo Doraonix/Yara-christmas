@@ -16,9 +16,10 @@ async function bitmap(n){ const i=M.img[n], blob=new Blob([await bytes(i)],{type
 const done=b=>{ if(b&&b.close) b.close(); };
 
 /* ───────── 贴图：用到才上传，用完就放 ───────── */
-let G=null, lost=false; const busy=new Map(), queue=[], mips=n=>!!M.img[n].m||cv.width<800;   // 低分辨率屏幕上所有图都要缩小显示，用多级缩放图避免布纹闪烁
-function need(...ns){ let ok=true; for(const n of ns){ if(G.tex[n]) continue; ok=false; if(!M.img[n]||busy.has(n)||lost) continue;
-  busy.set(n,1); bitmap(n).then(b=>{ if(b.width*b.height>5e5) queue.push({n,b,y:0}); else { if(!lost&&!dropped.has(n)) G.upload(n,b,M.img[n].r,{alpha:!!M.img[n].a,mip:mips(n)}); end(n,b); } }).catch(e=>{ console.warn(n,e); end(n); }); } return ok; }
+let G=null, lost=false; const busy=new Map(), bad=new Map(), queue=[], mips=n=>!!M.img[n].m||cv.width<800;   // 低分辨率屏幕上所有图都要缩小显示，用多级缩放图避免布纹闪烁
+/* 要用的图都到齐了吗；没到的顺手去取。有一张怎么都解不出来时跳过它，不让她卡在半路 */
+function need(...ns){ let ok=true; for(const n of ns){ if(G.tex[n]||!M.img[n]||bad.get(n)>2) continue; ok=false; if(busy.has(n)||lost) continue;
+  busy.set(n,1); bitmap(n).then(b=>{ if(b.width*b.height>5e5) queue.push({n,b,y:0}); else { if(!lost&&!dropped.has(n)) G.upload(n,b,M.img[n].r,{alpha:!!M.img[n].a,mip:mips(n)}); end(n,b); } }).catch(e=>{ console.warn(n,e); bad.set(n,(bad.get(n)||0)+1); end(n); }); } return ok; }
 const end=(n,b)=>{ done(b); busy.delete(n); dropped.delete(n); };
 /* 大图分几帧上传，每帧只传一条，画面就不会顿一下 */
 function pump(){ const q=queue[0]; if(!q) return; if(lost||dropped.has(q.n)){ if(q.t) G.g.deleteTexture(q.t.t); queue.shift(); end(q.n,q.b); return; } if(!q.t) q.t=G.slices(q.b,{mip:mips(q.n)}); q.y=q.t.part(q.y,Math.ceil(4.5e5/q.b.width)); if(q.y>=q.b.height){ q.t.finish(q.n,M.img[q.n].r); queue.shift(); end(q.n,q.b); } }
@@ -26,11 +27,11 @@ const dropped=new Set();
 function drop(...ns){ for(const n of ns){ if(busy.has(n)) dropped.add(n); G.free(n); } }
 /* 连续画面：提前解几帧，只留附近的 */
 class Reel{ static k=0;
-  constructor(names){ this.n=names; this.c=new Map(); this.b=new Set(); this.slot=new Map(); this.id=++Reel.k; this.reset(); }
+  constructor(names){ this.n=names; this.c=new Map(); this.b=new Set(); this.slot=new Map(); this.f=new Map(); this.id=++Reel.k; this.reset(); }
   reset(){ this.slot.clear(); this.free=['a','b','c'].map(x=>'f'+this.id+x); }
   want(i,ahead=7,behind=2){ const a=Math.max(0,i-behind), b=Math.min(this.n.length-1,i+ahead); for(const k of [...this.c.keys()]) if(k<a-2||k>b+2){ done(this.c.get(k)); this.c.delete(k); }
-    for(let r=0;r<=Math.max(ahead,behind)&&this.b.size<4;r++) for(const k of [i+r,i-r]) if(k>=a&&k<=b&&!this.c.has(k)&&!this.b.has(k)&&this.b.size<4){ this.b.add(k); bitmap(this.n[k]).then(x=>{ this.dead?done(x):this.c.set(k,x); }).catch(()=>{}).finally(()=>this.b.delete(k)); } }
-  has(i){ return this.slot.has(i)||this.c.has(i); }
+    for(let r=0;r<=Math.max(ahead,behind)&&this.b.size<4;r++) for(const k of [i+r,i-r]) if(k>=a&&k<=b&&!this.c.has(k)&&!this.b.has(k)&&!(this.f.get(k)>2)&&this.b.size<4){ this.b.add(k); bitmap(this.n[k]).then(x=>{ this.dead?done(x):this.c.set(k,x); }).catch(()=>this.f.set(k,(this.f.get(k)||0)+1)).finally(()=>this.b.delete(k)); } }
+  has(i){ return this.slot.has(i)||this.c.has(i)||this.f.get(i)>2; }
   /* 返回这一帧的贴图名；还没解好就返回 null */
   tex(i,keep){ if(this.slot.has(i)){ const s=this.slot.get(i); this.slot.delete(i); this.slot.set(i,s); return s; } const b=this.c.get(i); if(!b) return null;
     let s=this.free.pop(); if(!s){ for(const [k,v] of this.slot) if(k!==keep){ s=v; this.slot.delete(k); break; } } const im=M.img[this.n[i]]; G.upload(s,b,im.r,{alpha:!!im.a,mip:cv.width<800}); this.slot.set(i,s); return s; }
@@ -80,20 +81,21 @@ const Bow={ // 包裹：手指拖多远，线就抽出来多少；松手或点�
   idx(D){ const a=M.pullD; let i=0; while(i<M.pullN-1&&a[i+1]<=D) i++; if(i>=M.pullN-1) return M.pullN-1; return i+(D-a[i])/(a[i+1]-a[i]); },
   update(dt){ S.t+=dt; const s=S; 
     if(s.mode==='idle'){ const c=(s.t-1.6)%3.6, p=s.t<1.6?0:ss(0,.42,c)*(1-ss(.55,1.35,c))+.55*ss(1.25,1.6,c)*(1-ss(1.7,2.5,c)); s.D+=(1.35*p-s.D)*(1-Math.exp(-dt/.05)); s.want=s.D; }
-    else if(s.mode==='drag'){ s.want=clamp(P.moved/perUnit()*.92,0,14); s.D+=(Math.max(s.want,s.keep||0)-s.D)*(1-Math.exp(-dt/.07)); if(s.D>12.6) this.go(); }
+    else if(s.mode==='drag'){ let w=Math.max(clamp(P.moved/perUnit()*.92,0,14),s.keep||0); s.still=Math.abs(w-(s.want||0))<.004?(s.still||0)+dt:0; s.want=w; if(s.still>.1) w=M.pullD[Math.round(this.idx(w))];   /* 手停住时落在整帧上，不留重影 */
+      s.D+=(w-s.D)*(1-Math.exp(-dt/.07)); if(s.D>12.6) this.go(); }
     else if(s.mode==='auto'){ s.v+=(Math.min(5+s.t2*7,13)-s.v)*(1-Math.exp(-dt/.18)); s.t2+=dt; const n=Math.min(s.D+s.v*dt,M.pullD[M.pullN-1]); if(s.reel.has(Math.min(M.pullN-1,Math.ceil(this.idx(n))))) s.D=n; if(s.D>=M.pullD[M.pullN-1]-1e-3){ s.mode='run'; s.k=M.pullN-1; Sound.fx('pop'); } }
     else if(s.mode==='run'){ const n=s.k+dt*30; if(s.reel.has(Math.min(M.pull.length-1,Math.floor(n)))) s.k=n; if(s.k>=M.pull.length-1){ s.k=M.pull.length-1; s.rest=(s.rest||0)+dt; if(s.rest>.22&&Open.ready()) go(Open); } }
     s.i=s.mode==='run'?s.k:this.idx(s.D); s.reel.want(Math.floor(s.i),s.mode==='idle'?5:9,s.mode==='drag'?4:1); if(s.mode!=='idle') Open.warm(); Sound.pull(s.mode==='idle'?0:Math.min(1,Math.abs(s.D-(s.pD||0))/dt/14+(s.mode==='run'&&s.k<M.pull.length-8?.8:0))); s.pD=s.D; },
   go(){ if(S.mode==='auto'||S.mode==='run') return; S.mode='auto'; S.t2=0; S.v=S.D>2?5:2; hush('opening'); },
   down(){ if(S.mode==='idle'){ S.mode='drag'; S.keep=S.D; } },
   up(){ if(S.mode==='drag') this.go(); },
-  draw(){ G.cam=wideCam('bow'); G.begin(); G.draw('parcel'); const i=Math.floor(S.i), f=S.mode==='run'?0:S.i-i; let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(!a) return; const b=f>.002?S.reel.tex(Math.min(i+1,M.pull.length-1),i):null; G.pair(a,b||a,b?f:0); S.last=a; }
+  draw(){ G.cam=wideCam('bow'); G.begin(); G.draw('parcel'); const i=Math.floor(S.i), f=S.mode==='run'?0:ss(.18,.82,S.i-i); let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(!a) return; const b=f>.002?S.reel.tex(Math.min(i+1,M.pull.length-1),i):null; G.pair(a,b||a,b?f:0); S.last=a; }
 };
 const Open={ // 布打开
   warm(){ if(!this.r||this.r.dead) this.r=new Reel(M.open); this.r.want(0,5,0); },
   ready(){ this.warm(); return this.r.has(0)&&this.r.has(1)&&this.r.has(2); },
   enter(prev){ const old=prev&&prev.reel, last=prev&&prev.last; S={t:0,reel:this.r,old,last,k:0}; Sound.fx('cloth'); need('opened'); },
-  update(dt){ const n=S.t+dt*30, m=M.open.length; if(S.reel.has(Math.min(m-1,Math.floor(n)))) S.t=n; S.reel.want(Math.min(m-1,Math.floor(S.t)),9,0); if(S.t>4&&S.old){ S.old.end(); S.old=null; drop('parcel'); } Push.warm(); if(S.t>=m-1){ S.t=m-1; S.r=(S.r||0)+dt; if(S.r>.12&&need('opened')) go(Push); } },
+  update(dt){ const n=S.t+dt*30, m=M.open.length; if(S.reel.has(Math.min(m-1,Math.floor(n)))) S.t=n; S.reel.want(Math.min(m-1,Math.floor(S.t)),7,0); if(S.t>4&&S.old){ S.old.end(); S.old=null; drop('parcel'); } Push.warm(); if(S.t>=m-1){ S.t=m-1; S.r=(S.r||0)+dt; if(S.r>.12&&need('opened')) go(Push); } },
   draw(){ G.cam=wideCam('bow'); G.begin(); const i=Math.min(M.open.length-1,Math.floor(S.t)); if(S.old&&S.t<3){ G.draw('parcel'); G.pair(S.last,S.last,0); } let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(a){ G.draw(a,{a:S.old&&S.t<3?clamp((S.t+1)/3,0,1):1}); S.end=a; } }
 };
 const Push={ // 推近到织针

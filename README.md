@@ -33,9 +33,15 @@ cd source && python build.py        # 生成 dist/Yara.html，需要 numpy、fon
 ```bash
 uv venv -p 3.13 bvenv && uv pip install -p bvenv "bpy==5.2.6" numpy scipy pillow fonttools brotli
 cd source/render && python linen.py                      # 亚麻布纹理
-gcc -O3 -march=native -ffast-math -shared -fPIC -o rope.so sim/rope.c -lm && python sim/untie.py
-python render_knit.py && ./queue_intro.sh                # 四核机器上大约四小时
+python render_knit.py && python render_mask.py           # 四十行织片，和线圈的遮罩
+YARA_PY=$(which python) ./queue_intro.sh                 # 桌面、开场、揭晓和结尾；连同上一步，四核机器上大约五小时
 cd .. && python make_assets.py && python build.py
+```
+
+蝴蝶结抽开的过程已经算好，存在 `source/render/sim/untie.npz`。想重算：
+
+```bash
+cd source/render/sim && gcc -O3 -march=native -ffast-math -shared -fPIC -o rope.so rope.c -lm && python untie.py
 ```
 
 毛线是按纤维建的几何体，不是贴图；所有图都由同一台相机、同一盏灯渲染，网页按坐标把它们拼在一起。
@@ -46,7 +52,10 @@ cd .. && python make_assets.py && python build.py
 cd source/web
 node test_flow.js ../../dist/Yara.html out               # 从头到尾走一遍，再重看一遍
 node test_knit.js ../../dist/Yara.html out               # 滑动、回滑、甩动、点击
-node test_row6.js ../../dist/Yara.html out               # 第 6 行停顿
+node test_hold.js ../../dist/Yara.html                   # 第 6 行停多久、那句话显示多久
+node test_rare.js ../../dist/Yara.html out               # 不支持 WebGL2、显卡中断、个别图片解码失败
+node test_sound.js ../../dist/Yara.html out              # 录下整个过程的声音，量每一段的响度
+node test_speed.js ../../dist/Yara.html 4                # 处理器放慢到四分之一时的每帧耗时
 node test_screens.js ../../dist/Yara.html out            # 七种屏幕、加长文案
 ```
 
