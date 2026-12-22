@@ -36,6 +36,8 @@ def yarn_kw(q=.8,fine=0.):
     """fine=0: the sample's recipe. fine>0: more and thinner fibres for the close-up resolution"""
     k=1+1.6*fine
     return dict(plies=3,fibres=int((20+44*q)*k),fibre_r=.0072*(1+(1-q)*1.2)/k**.62,twist=.55,fuzz=int((40+120*q)*(1+.9*fine)),ply_fill=.62,fuzz_len=(.25,.85))
+# the loose yarn (bow, strand over the needle, long tail): three plies, clearly twisted, few loose fibres
+LOOSE=dict(twist=.72,loose=.85,ply_fill=.55)
 def rows_parts(K,rows,live,kw,parts=None):
     parts=[] if parts is None else parts
     for j in rows:
@@ -88,7 +90,8 @@ def mat_linen():
     t.out(d); return m
 def add_cloth(): X,Y,H=cloth(); return mesh_grid('cloth',X,Y,H+GZ,mat_linen())
 # ------------------------------------------------------------------ needle
-def mat_bamboo():
+PORES=.12                                 # how deep the dark specks of the grain are; the rows of knitting were rendered with .75 and are evened out afterwards (render_dash.py)
+def mat_bamboo(pores=None):
     m=bpy.data.materials.new('bamboo'); t=NT(m); tc=t.n('ShaderNodeTexCoord').outputs['Object']
     mp=t.n('ShaderNodeMapping',{'Vector':tc,'Scale':(.55,9.,9.)}).outputs[0]
     n1=t.n('ShaderNodeTexNoise',{'Vector':mp,'Scale':2.2,'Detail':6.,'Roughness':.62}).outputs[0]
@@ -96,8 +99,9 @@ def mat_bamboo():
     n2=t.n('ShaderNodeTexNoise',{'Vector':mp2,'Scale':1.6,'Detail':3.}).outputs[0]
     base=t.ramp(n1,[(.30,(.40,.215,.085)),(.52,(.56,.335,.145)),(.72,(.66,.43,.21))])
     dash=t.ramp(n2,[(.36,(.34,.19,.09)),(.45,(1,1,1))])
-    c=t.mixrgb(.75,base,dash,'MULTIPLY')
-    b=t.n('ShaderNodeBump',{'Height':n2,'Strength':.10,'Distance':.02}).outputs[0]
+    pores=PORES if pores is None else pores; c=t.mixrgb(pores,base,dash,'MULTIPLY')
+    if pores<.7: c=t.mixrgb(1.,c,(.941,.927,.918,1),'MULTIPLY')       # same overall tone as with the deep specks
+    b=t.n('ShaderNodeBump',{'Height':n2,'Strength':.10 if pores>.7 else .03,'Distance':.02}).outputs[0]
     p=t.n('ShaderNodeBsdfPrincipled',{'Base Color':c,'Roughness':.34,'Normal':b,'Coat Weight':.35,'Coat Roughness':.16}).outputs[0]
     t.out(p); return m
 XL,XR=-2.05,COLS+2.55
@@ -130,4 +134,4 @@ def tail_parts(K,kw,parts,n=1700):
     t2=[(x0-.95,y0-1.5),(x0-1.45,y0-4.8),(x0-1.05,y0-9.5),(x0-1.65,y0-15.5),(x0-1.15,y0-21.5),(x0-1.55,y0-27.5),(x0+.6,y0-32.6),(x0+5.4,y0-34.3),(x0+11.5,y0-33.2),(x0+17.5,y0-34.3),(x0+22.6,y0-36.8),(x0+25.3,y0-41.5),(x0+25.9,y0-52)]
     tail=spline([(x0+.10,y0,z0),(x0-.38,y0-.12,z0-.02)]+[(a,b,float(hz(a,b)[0])+K.r*.98) for a,b in t2],n)
     kk=np.clip((np.arange(n)/n-.045)/.03,0,1); tail[:,2]=tail[:,2]*(1-kk)+(hz(tail[:,0],tail[:,1])+K.r*.96)*kk
-    parts+=yarnify(tail,K.r*1.06,rng,color=np.repeat([WHITE],n,0),rad_scale=1+.10*smooth_noise(rng,1,n,14)[0],**{**kw,'twist':.40,'fuzz':int(kw['fuzz']*2.2),'fuzz_len':(.2,.7),'loose':1.5})
+    parts+=yarnify(tail,K.r*1.06,rng,color=np.repeat([WHITE],n,0),rad_scale=1+.10*smooth_noise(rng,1,n,14)[0],**{**kw,**LOOSE,'fuzz':int(kw['fuzz']*1.7),'fuzz_len':(.2,.65)})

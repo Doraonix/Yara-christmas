@@ -18,7 +18,7 @@ async function bitmap(n){ const i=M.img[n], blob=new Blob([await bytes(i)],{type
 const done=b=>{ if(b&&b.close) b.close(); };
 
 /* ───────── 贴图：用到才上传，用完就放 ───────── */
-let G=null, lost=false; const busy=new Map(), bad=new Map(), queue=[], mips=n=>!!M.img[n].m||cv.width<800;   // 低分辨率屏幕上所有图都要缩小显示，用多级缩放图避免布纹闪烁
+let G=null, lost=false; const busy=new Map(), bad=new Map(), queue=[], mips=n=>!!M.img[n].m||cv.width<1000;   // 低分辨率屏幕上所有图都要缩小显示，用多级缩放图避免布纹闪烁
 /* 要用的图都到齐了吗；没到的顺手去取。有一张怎么都解不出来时跳过它，不让她卡在半路 */
 function need(...ns){ let ok=true; for(const n of ns){ if(G.tex[n]||!M.img[n]||bad.get(n)>2) continue; ok=false; if(busy.has(n)||lost) continue;
   busy.set(n,1); bitmap(n).then(b=>{ if(b.width*b.height>5e5) queue.push({n,b,y:0}); else { if(!lost&&!dropped.has(n)) G.upload(n,b,M.img[n].r,{alpha:!!M.img[n].a,mip:mips(n)}); end(n,b); } }).catch(e=>{ console.warn(n,e); bad.set(n,(bad.get(n)||0)+1); end(n); }); } return ok; }
@@ -32,13 +32,15 @@ function drop(...ns){ for(const n of ns){ if(busy.has(n)) dropped.add(n); G.free
 /* 连续画面：提前解几帧，只留附近的 */
 class Reel{
   constructor(names){ this.n=names; this.c=new Map(); this.b=new Set(); this.slot=new Map(); this.f=new Map(); this.id=++Reel.k; this.reset(); }
-  reset(){ this.slot.clear(); this.free=['a','b','c'].map(x=>'f'+this.id+x); }
+  reset(){ this.slot.clear(); this.free=['a','b','c'].map(x=>'f'+this.id+x); this.of={}; }   // of：哪块贴图里现在是第几张
   want(i,ahead=7,behind=2){ const a=Math.max(0,i-behind), b=Math.min(this.n.length-1,i+ahead); for(const k of [...this.c.keys()]) if(k<a-(behind?2:0)||k>b+2){ done(this.c.get(k)); this.c.delete(k); }
     for(let r=0;r<=Math.max(ahead,behind)&&this.b.size<4;r++) for(const k of [i+r,i-r]) if(k>=a&&k<=b&&!this.c.has(k)&&!this.b.has(k)&&!(this.f.get(k)>2)&&this.b.size<4){ this.b.add(k); bitmap(this.n[k]).then(x=>{ this.dead?done(x):this.c.set(k,x); }).catch(()=>this.f.set(k,(this.f.get(k)||0)+1)).finally(()=>this.b.delete(k)); } }
   has(i){ return this.slot.has(i)||this.c.has(i)||this.f.get(i)>2; }
   /* 返回这一帧的贴图名；还没解好就返回 null */
   tex(i,keep){ if(this.slot.has(i)){ const s=this.slot.get(i); this.slot.delete(i); this.slot.set(i,s); return s; } const b=this.c.get(i); if(!b) return null;
-    let s=this.free.pop(); if(!s){ for(const [k,v] of this.slot) if(k!==keep){ s=v; this.slot.delete(k); break; } } const im=M.img[this.n[i]]; G.upload(s,b,im.r,{alpha:!!im.a,mip:cv.width<800}); this.slot.set(i,s); return s; }
+    let s=this.free.pop(); if(!s){ for(const [k,v] of this.slot) if(k!==keep){ s=v; this.slot.delete(k); break; } } G.fill(G.room(s,M.pullS[0],M.pullS[1],{mip:cv.width<1000}),b,0,1e9,true); this.slot.set(i,s); this.of[s]=i; return s; }
+  /* 画第 a、b 两块贴图，b 占 f */
+  draw(a,b,f){ G.tiles(a,b,M.img[this.n[this.of[a]]],M.img[this.n[this.of[b]]],f); }
   near(i){ let best=null; for(const k of [...this.slot.keys(),...this.c.keys()]) if(best==null||Math.abs(k-i)<Math.abs(best-i)) best=k; return best; }
   end(){ this.dead=1; for(const b of this.c.values()) done(b); this.c.clear(); for(const s of this.slot.values()) G.free(s); this.slot.clear(); }
 }
@@ -46,19 +48,20 @@ Reel.k=0;
 /* 布打开的画面：第一张是整幅，往后每张只有变了的几块，按顺序贴进同一张大图。没动的布就是同一份像素，不会闪；手机要解的图也不到一半 */
 class Film{
   constructor(names){ this.n=names; this.c=new Map(); this.b=new Set(); this.f=new Map(); this.reset(); }
-  reset(){ this.i=-1; this.s=0; this.T=null; }   // i：贴到第几张了；s：哪一张的小图已经在显卡里
+  reset(){ this.i=-1; this.u=[]; this.T=null; }   // i：贴到第几张了；u：两块轮流用的贴图里各是哪一张的小图、传到哪了
+  got(k){ const u=this.u[k%2]; return !!u&&u.k===k&&!!u.ok; }
   /* 底图在不在；刚换过（第一次、重看、显卡重置）就从头贴起 */
-  base(){ const T=G.tex[this.n[0]]; if(!T){ this.reset(); need(this.n[0]); if(bad.get(this.n[0])>2) this.bad=1; return false; } if(T!==this.T){ this.T=T; this.i=0; this.s=0; } return true; }
+  base(){ const T=G.tex[this.n[0]]; if(!T){ this.reset(); need(this.n[0]); if(bad.get(this.n[0])>2) this.bad=1; return false; } if(T!==this.T){ this.T=T; this.i=0; this.u=[]; } return true; }
   want(ahead){ const a=Math.max(this.i,0)+1, b=Math.min(this.n.length-1,a+ahead); for(const k of [...this.c.keys()]) if(k<a||k>b+2){ done(this.c.get(k)); this.c.delete(k); }
-    for(let k=a;k<=b&&this.b.size<4;k++) if(!this.c.has(k)&&!this.b.has(k)&&k!==this.s&&!this.bad){ this.b.add(k); bitmap(this.n[k]).then(x=>{ this.dead?done(x):this.c.set(k,x); }).catch(()=>{ const t=(this.f.get(k)||0)+1; this.f.set(k,t); if(t>2) this.bad=1; }).finally(()=>this.b.delete(k)); } }
-  can(i){ i=Math.min(i,this.n.length-1); if(this.i<0) return false; for(let k=this.i+1;k<=i;k++) if(k!==this.s&&!this.c.has(k)) return false; return true; }
+    for(let k=a;k<=b&&this.b.size<4;k++) if(!this.c.has(k)&&!this.b.has(k)&&!this.got(k)&&!this.bad){ this.b.add(k); bitmap(this.n[k]).then(x=>{ this.dead?done(x):this.c.set(k,x); }).catch(()=>{ const t=(this.f.get(k)||0)+1; this.f.set(k,t); if(t>2) this.bad=1; }).finally(()=>this.b.delete(k)); } }
+  can(i){ i=Math.min(i,this.n.length-1); if(this.i<0) return false; for(let k=this.i+1;k<=i;k++) if(!this.got(k)&&!this.c.has(k)) return false; return true; }
   calm(){ return this.bad||this.c.size>4||!this.b.size; }   // 手里攒够了，可以去忙别的
-  /* 把下一张的小图传给显卡，先不贴 */
-  load(){ const k=this.i+1, b=this.c.get(k); if(this.s===k) return true; if(this.i<0||!b) return false; G.upload('film',b,[0,0,1,1],{mip:cv.width<800}); this.s=k; done(b); this.c.delete(k); return true; }
-  to(i){ let n=0; while(this.i<i&&this.load()){ G.paste('film',this.n[0],M.img[this.n[this.i+1]].b); this.i++; n++; } if(!n) this.load(); return n; }
+  /* 把第 k 张的小图传给显卡，先不贴。px：这一次最多传多少像素。总是提前一张、分几次传完，每一帧的活儿差不多重，画面就不会顿；全到了返回 true */
+  part(k,px=1e9){ if(this.got(k)) return true; const b=this.c.get(k); if(this.i<0||!b) return false; let u=this.u[k%2]; if(!u||u.k!==k) u=this.u[k%2]={k,y:0}; u.y=G.fill(G.room('film'+k%2,M.openS[0],M.openS[1],{mip:cv.width<1000}),b,u.y,Math.ceil(px/b.width)); if(u.y<b.height) return false; u.ok=1; done(b); this.c.delete(k); return true; }
+  to(i){ while(this.i<i&&this.part(this.i+1)){ G.paste('film'+(this.i+1)%2,this.n[0],M.img[this.n[this.i+1]].b); this.i++; } const k=this.i+1; if(this.got(k)||this.part(k,2.4e6)) this.part(k+1,1.8e6); }
   /* 画到第 i 张；f 是往下一张过渡了多少 */
-  draw(a,f){ const N=this.n[0]; if(!G.draw(N,{a})) return; const k=this.i+1; if(f>.01&&this.s===k&&G.tex.film){ const r=M.img[N].r, p=(r[2]-r[0])/this.T.w, F=G.tex.film; for(const [sx,sy,x,y,w,h] of M.img[this.n[k]].b){ const X=r[0]+(x-sx)*p, Y=r[3]-(y-sy)*p; F.rect=[X,Y-F.h*p,X+F.w*p,Y]; G.draw('film',{a:a*f,clip:[r[0]+x*p,r[3]-(y+h)*p,r[0]+(x+w)*p,r[3]-y*p]}); } } }
-  end(){ this.dead=1; for(const b of this.c.values()) done(b); this.c.clear(); drop('film',this.n[0]); }
+  draw(a,f){ const N=this.n[0]; if(!G.draw(N,{a})) return; const k=this.i+1, nm='film'+k%2; if(f>.01&&this.got(k)&&G.tex[nm]){ const r=M.img[N].r, p=(r[2]-r[0])/this.T.w, F=G.tex[nm]; for(const [sx,sy,x,y,w,h] of M.img[this.n[k]].b){ const X=r[0]+(x-sx)*p, Y=r[3]-(y-sy)*p; F.rect=[X,Y-F.h*p,X+F.w*p,Y]; G.draw(nm,{a:a*f,clip:[r[0]+x*p,r[3]-(y+h)*p,r[0]+(x+w)*p,r[3]-y*p]}); } } }
+  end(){ this.dead=1; for(const b of this.c.values()) done(b); this.c.clear(); drop('film0','film1',this.n[0]); }
 }
 
 /* ───────── 画面大小 ───────── */
@@ -120,19 +123,20 @@ const NOL=[0,.5,0,.8,.5,.5,0,1], CLOSE=[.55,.42,0,.8,.5,.5,0,1];
 const lightMix=(a,b,k)=>a.map((v,i)=>mix(v,b[i],k));
 
 const Bow={ // 包裹：手指拖多远，线就抽出来多少；松手或点一下就自己解开
-  enter(){ S={mode:'idle',D:0,want:0,v:0,k:0,t:0,reel:new Reel(M.pull)}; G.light=NOL.slice(); need('parcel'); },
+  enter(){ S={mode:'idle',D:0,want:0,v:0,k:0,n:0,t:0,reel:new Reel(M.pull)}; G.light=NOL.slice(); need('parcel'); },
   idx(D){ const a=M.pullD; let i=0; while(i<M.pullN-1&&a[i+1]<=D) i++; if(i>=M.pullN-1) return M.pullN-1; return i+(D-a[i])/(a[i+1]-a[i]); },
   update(dt){ S.t+=dt; const s=S; 
     if(s.mode==='idle'){ const c=(s.t-1.6)%3.6, p=s.t<1.6?0:ss(0,.42,c)*(1-ss(.55,1.35,c))+.55*ss(1.25,1.6,c)*(1-ss(1.7,2.5,c)); s.D+=(1.35*p-s.D)*(1-Math.exp(-dt/.05)); s.want=s.D; }
     else if(s.mode==='drag'){ let w=Math.max(clamp(P.moved/perUnit()*.92,0,14),s.keep||0); s.still=Math.abs(w-(s.want||0))<.004?(s.still||0)+dt:0; s.want=w; if(s.still>.1) w=M.pullD[Math.round(this.idx(w))];   /* 手停住时落在整帧上，不留重影 */
       s.D+=(w-s.D)*(1-Math.exp(-dt/.07)); if(s.D>12.6) this.go(); }
-    else if(s.mode==='auto'){ s.v+=(Math.min(5+s.t2*7,13)-s.v)*(1-Math.exp(-dt/.18)); s.t2+=dt; const n=Math.min(s.D+s.v*dt,M.pullD[M.pullN-1]); if(s.reel.has(Math.min(M.pullN-1,Math.ceil(this.idx(n))))) s.D=n; if(s.D>=M.pullD[M.pullN-1]-1e-3){ s.mode='run'; s.k=M.pullN-1; Sound.fx('pop'); } }
-    else if(s.mode==='run'){ const n=s.k+dt*30; if(s.reel.has(Math.min(M.pull.length-1,Math.floor(n)))) s.k=n; if(s.k>=M.pull.length-1){ s.k=M.pull.length-1; s.rest=(s.rest||0)+dt; if(s.rest>.22&&Open.ready()) go(Open); } }
-    s.i=s.mode==='run'?s.k:this.idx(s.D); s.reel.want(Math.floor(s.i),s.mode==='idle'?5:9,s.mode==='drag'?4:1); if(s.mode!=='idle') Open.warm(); Sound.pull(s.mode==='idle'?0:Math.min(1,Math.abs(s.D-(s.pD||0))/dt/14+(s.mode==='run'&&s.k<M.pull.length-8?.8:0))); s.pD=s.D; },
+    else if(s.mode==='auto'){ s.v+=(Math.min(5+s.t2*7,13)-s.v)*(1-Math.exp(-dt/.18)); s.t2+=dt; const n=Math.min(s.D+s.v*dt,M.pullD[M.pullN-1]); if(s.reel.has(Math.min(M.pullN-1,Math.ceil(this.idx(n))))) s.D=n; if(s.D>=M.pullD[M.pullN-1]-1e-3){ s.mode='run'; s.k=s.n=M.pullN-1; Sound.fx('pop'); } }
+    else if(s.mode==='run'){ const E=M.pull.length-1, n=Math.min(E,s.k+dt*60); let j=Math.floor(n); while(j>s.n&&!s.reel.has(j)) j--; if(j>s.n) s.n=j; if(n-s.n<5) s.k=n;   // 线甩出去：一秒 60 张。手机来不及解的那张就跳过，时间照走；落后太多才等一下
+      if(s.n>=E){ s.rest=(s.rest||0)+dt; if(s.rest>.22&&Open.ready()) go(Open); } }
+    s.i=s.mode==='run'?s.n:this.idx(s.D); s.reel.want(Math.floor(s.mode==='run'?s.k:s.i),s.mode==='idle'?5:s.mode==='run'||s.D>13?14:9,s.mode==='drag'?4:1); if(s.mode!=='idle') Open.warm(); Sound.pull(s.mode==='idle'?0:Math.min(1,Math.abs(s.D-(s.pD||0))/dt/14+(s.mode==='run'&&s.k<M.pull.length-16?.8:0))); s.pD=s.D; },
   go(){ if(S.mode==='auto'||S.mode==='run') return; S.mode='auto'; S.t2=0; S.v=S.D>2?5:2; hush('opening'); },
   down(){ if(S.mode==='idle'){ S.mode='drag'; S.keep=S.D; } },
   up(){ if(S.mode==='drag') this.go(); },
-  draw(){ G.cam=wideCam('bow'); G.begin(); G.draw('parcel'); const i=Math.floor(S.i), f=S.mode==='run'?0:ss(.18,.82,S.i-i); let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(!a) return; const b=f>.002?S.reel.tex(Math.min(i+1,M.pull.length-1),i):null; G.pair(a,b||a,b?f:0); S.last=a; }
+  draw(){ G.cam=wideCam('bow'); G.begin(); G.draw('parcel'); const i=Math.floor(S.i), f=S.mode==='run'?0:S.i-i; let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(!a) return; const b=f>.002?S.reel.tex(Math.min(i+1,M.pull.length-1),i):null; S.reel.draw(a,b||a,b?f:0); S.last=a; }
 };
 const OT=M.open.map(n=>+n.slice(-3)-1);              // 每张图是第几帧（一秒 30 帧）。布几乎不动时隔三帧才有一张
 const Open={ // 布打开
@@ -142,22 +146,22 @@ const Open={ // 布打开
   enter(prev){ const old=prev&&prev.reel, last=prev&&prev.last; S={t:0,reel:this.r,old,last,k:0}; Sound.fx('cloth'); },
   update(dt){ const s=S, m=OT.length-1, r=s.reel; if(!r.base()) s.t=0; const n=Math.min(s.t+dt*30,OT[m]), i=this.at(n); if(r.can(i===m||OT[i+1]-OT[i]<2?i:i+1)) s.t=n; else if(r.bad) s.t=OT[m];   // 有一张坏了就直接过渡到布完全打开
     if(!r.bad) r.to(this.at(s.t)); r.want(7); if(s.t>4&&s.old){ s.old.end(); s.old=null; drop('parcel'); } if(r.calm()) later(['opened',...Push.list]); if(s.t>=OT[m]){ s.r=(s.r||0)+dt; if(s.r>.2&&need('opened')) go(Push); } },
-  draw(){ G.cam=wideCam('bow'); G.begin(); const s=S, i=this.at(s.t), gap=(OT[i+1]||0)-OT[i], f=gap>1?(s.t-OT[i])/gap:0; if(s.old&&s.t<3){ G.draw('parcel'); G.pair(s.last,s.last,0); }
+  draw(){ G.cam=wideCam('bow'); G.begin(); const s=S, i=this.at(s.t), gap=(OT[i+1]||0)-OT[i], f=gap>0?(s.t-OT[i])/gap:0; if(s.old&&s.t<3){ G.draw('parcel'); s.old.draw(s.last,s.last,0); }   // 片子一秒 30 张，屏幕刷新更快：两张之间按时间过渡，不会一顿一顿
     s.end=M.open[0]; s.reel.draw(s.old&&s.t<3?clamp((s.t+1)/3,0,1):1,s.reel.i===i?f:0); }
 };
 const Push={ // 推近到织针
-  list:['linen_a','linen_b','strip_00','strip_00b','hitch','strand_l','tip_l','tip_r','shade_l','shade_r','strand_h','strip_01','strip_02','mask_01','mask_02','full_0','full_1'],
+  list:['linen_a','linen_b','strip_00b','hitch','strand_l','tip_l','tip_r','shade_l','shade_r','strand_h','strip_01','strip_02','mask_01','mask_02','full_0','full_1'],
   warm(){ return need(...this.list); },
-  enter(prev){ S={t:0,old:prev&&prev.reel,end:prev&&prev.end,go:false}; },
-  update(dt){ if(!S.go&&this.warm()) S.go=true; S.t=S.go?S.t+dt:Math.min(S.t+dt,.15); if(S.t>.6&&S.old){ S.old.end(); S.old=null; } if(S.t>2.75) go(Knit); },
-  draw(){ const k=ease5(clamp((S.t-.15)/2.5,0,1)), a=wideCam('bow'), b=closeCam(0); G.cam=lerpCam(a,b,k); G.light=lightMix(NOL,CLOSE,k); G.begin(); S.in=Math.min(1,(S.in||0)+.05); if(S.end&&S.old&&S.in<1) G.draw(S.end); G.draw('opened',{a:S.end?S.in:1}); const q=1-ss(13.5,21,G.cam.w); if(q>0) drawClose(q); }
+  enter(prev){ S={t:0,in:0,old:prev&&prev.reel,end:prev&&prev.end,go:false}; },
+  update(dt){ if(!S.go&&this.warm()) S.go=true; S.t=S.go?S.t+dt:Math.min(S.t+dt,.15); S.in=Math.min(1,S.in+dt/.5); if(S.in>=1&&S.t>.6&&S.old){ S.old.end(); S.old=null; } if(S.t>2.75) go(Knit); },   // 从片子的最后一帧淡到高清图：按时间走，手机再慢也不会没淡完就断掉
+  draw(){ const k=ease5(clamp((S.t-.15)/2.5,0,1)), a=wideCam('bow'), b=closeCam(0); G.cam=lerpCam(a,b,k); G.light=lightMix(NOL,CLOSE,k); G.begin(); if(S.end&&S.old&&S.in<1) G.draw(S.end); G.draw('opened',{a:S.end&&S.old?ss(0,1,S.in):1}); const q=1-ss(13.5,21,G.cam.w); if(q>0) drawClose(q); }
 };
 /* 换成近景高清图：先把线和线圈叠上去，再在它们底下换布和针，这样中途不会发灰 */
 function drawClose(q){ const top=ss(0,.35,q), under=ss(.30,1,q), y0=-1.6, y1=2.42; if(under>0){ for(const n of ['linen_a','linen_b']){ G.draw(n,{a:under,clip:[4.2,y1-.45,15.8,99],f:[0,0,.45,0]}); G.draw(n,{a:under,clip:[4.2,-99,15.8,y0+.3],f:[0,0,0,.3]}); } G.draw('strip_00b',{a:under,f:[.5,.5,.3,.45]}); } drawHang(G,{a:top,sh:under,tug:0}); G.draw('hitch',{sprite:1,a:top}); }
 
 const PXROW=()=>clamp(H*.098,66,104);               // 滑多少像素织一行
 const Knit={
-  enter(){ S={pos:T0,t:T0,v:0,mode:'free',dir:0,gate:null,card:null,at:0,stay:0,turn:0,lit:0,lay:0,idle:0,hint:0,sway:0,tapTo:null,row:0,px:10,hist:[]}; P.x0=P.x; P.y0=P.y; G.light=CLOSE.slice();   // 手指可能从拉线开始就一直没抬
+  enter(){ S={pos:T0,t:T0,v:0,mode:'free',dir:0,gate:null,card:null,at:0,stay:0,turn:0,lit:0,lay:0,sm:0,idle:0,hint:0,sway:0,tapTo:null,row:0,px:10,hist:[]}; P.x0=P.x; P.y0=P.y; G.light=CLOSE.slice();   // 手指可能从拉线开始就一直没抬
     drop('opened'); $('shade').style.opacity=0; },
   update(dt){ const s=S; s.time=(s.time||0)+dt; s.idle+=dt; if(P.down) s.idle=0;
     // 手松开后：先滑一小段，再停到最近的整行
@@ -169,7 +173,7 @@ const Knit={
     // 画面跟着手走，但不快过眼睛，也不快过素材；快到有话的那一行时放慢
     const vmax=(g!=null&&s.t>g-1.1&&s.t<g)?2.1:(s.rest>0?1.5:9); s.rest=Math.max(0,(s.rest||0)-dt); let n=s.t+clamp((s.pos-s.t)*(1-Math.exp(-dt/.075)),-vmax*dt,vmax*dt); if(Math.abs(s.pos-n)<.002) n=s.pos;
     if(!this.stock(n)){ n=s.t; s.pos+=(s.t-s.pos)*.15; } const sp=(n-s.t)/Math.max(dt,.001); s.t=n; s.sp=(s.sp||0)+(sp-(s.sp||0))*(1-Math.exp(-dt/.08));
-    s.sway+=(clamp(s.sp*.12,-1,1)-s.sway)*(1-Math.exp(-dt/.18));
+    s.sway+=(clamp(s.sp*.12,-1,1)-s.sway)*(1-Math.exp(-dt/.18)); s.sm+=(ss(.7,2.4,Math.abs(s.sp))-s.sm)*(1-Math.exp(-dt/.12)); if(s.sm<.001) s.sm=0;
     const row=Math.floor(s.t+1e-4); if(row!==s.row){ if(row>s.row) Sound.row(row,s.sp); s.row=row; } Sound.knit(Math.min(1,Math.abs(s.sp)/6),s.t);
     // 有话的那一行：停稳了字就弹出来。离开时等字淡完日期才换，免得“第一次约会”落在别的日子上
     const at=this.near(s.t); s.stay=at&&at===s.at&&(seen.has(at)||s.t>=at-.015)?s.stay+dt:0; s.at=at;
@@ -182,7 +186,7 @@ const Knit={
     if(s.t>1&&Math.abs(s.sp)<.2&&s.idle>.4&&!busy.size) for(let i=0;i<FULLN;i++) if(!G.tex['full_'+i]){ need('full_'+i); break; }
     if(s.t>=39.999&&need('base_day','full_0','full_1','full_2','full_3','full_4','full_5')) go(Reveal); else if(s.t>28) need('base_day','full_0','full_1','full_2','full_3','full_4','full_5'); },
   stock(t){ const j=clamp(Math.floor(t),0,39); let ok=need('linen_a','linen_b','tip_l','tip_r','shade_l','shade_r','strand_h'); for(let k=j;k<=j+1;k++) if(k>=1&&!need(S2(k),MK(k))) ok=false; if(t<0&&!need('strip_00b','hitch','strand_l')) ok=false; if(t<1&&!need('strip_00b')) ok=false; for(let k=j+2;k<=Math.min(40,j+5);k++) need(S2(k),MK(k)); for(let k=j-1;k>=Math.max(1,j-2);k--) need(S2(k),MK(k));
-    for(const n in G.tex) if(/^(strip|mask)_\d\d$/.test(n)){ const k=+n.slice(-2); if(k<j-5||k>j+8) drop(n); } if(t>3) drop('strip_00','hitch','strand_l');
+    for(const n in G.tex) if(/^(strip|mask)_\d\d$/.test(n)){ const k=+n.slice(-2); if(k<j-5||k>j+8) drop(n); } if(t>3) drop('hitch','strand_l');
     const yn=K.ny(Math.max(0,t)), lo=yn-10*asp*.62-1.5, hi=yn+1; for(let i=0;i<FULLN;i++){ const r=G.rects['full_'+i]; if(!r) continue; if(r[1]<hi+3&&r[3]>lo){ const g=need('full_'+i); if(!g&&r[1]<hi) ok=false; } } return ok; },
   /* 下一个要停的行；看完的就不再停 */
   next(t){ for(const j of stops) if(j>=t-.02&&!seen.has(j)) return j; return null; },
@@ -210,8 +214,8 @@ const Knit={
     if(gap>.16){ s.wa=0; s.wu=false; } if(this.held()||s.wu){ if(!c&&d>0||s.wu||c&&c.t<(d>0?Math.min(1.2,c.lock):.35)) return; if(c&&(d>0||c.i>0)){ s.wa+=d; if(Math.abs(s.wa)<60) return; s.wu=true; if(this.turn(Math.sign(s.wa))) return; } }   // 滚轮滚一下换一组，停一停再滚才换下一组
     s.pos=clamp(s.pos+d/150,T0,40); },
   step(n){ const s=S, c=s.card; s.idle=0; s.free=false; if(n>0?this.tap():c&&c.i>0&&this.held()&&(c.t<.35||this.turn(-1))) return; s.last=Math.sign(n); s.v=0; if(n>0) s.tapTo=Math.min(40,s.pos<0?1:Math.floor(s.pos+.02)+1); else { s.tapTo=null; s.pos=Math.max(T0,Math.ceil(s.pos-.02)-1); } },
-  draw(){ const s=S, tug=s.hint; if(s.t>0){ const k=s.pic=[s.t,s.px,s.sway,tug,s.lay*(1-keep)].map(v=>v.toFixed(4)).join()+cv.width+'x'+cv.height+','+G.n, q=k+','+Math.floor(clock/2); if(q===s.drawn) return; s.drawn=q; }   // 停着看字时画面没变就不重画，省电
-    G.cam=closeCam(Math.max(0,s.t),s.px); G.cam.y+=tug*.05; G.begin(); drawKnit(G,s.t,{sway:s.sway+(s.t>0?tug*.9:0),tug:s.t<=0?tug:0,time:s.time||0,lay:s.lay,keep}); }
+  draw(){ const s=S, tug=s.hint; if(s.t>0){ const k=s.pic=[s.t,s.px,s.sway,tug,s.lay*(1-keep),s.sm].map(v=>v.toFixed(4)).join()+cv.width+'x'+cv.height+','+G.res+','+G.n, q=k+','+Math.floor(clock/2); if(q===s.drawn) return; s.drawn=q; }   // 停着看字时画面没变就不重画，省电
+    G.cam=closeCam(Math.max(0,s.t),s.px); G.cam.y+=tug*.05; G.begin(); drawKnit(G,s.t,{sway:s.sway+(s.t>0?tug*.9:0),tug:s.t<=0?tug:0,time:s.time||0,lay:s.lay,keep,sm:s.sm}); }
 };
 /* 三个时间点：拉远、停住看 YA / RA、一针针填满 */
 const Reveal={
@@ -221,9 +225,10 @@ const Reveal={
     if(S.t>this.fill[1]+.35&&!S.said){ S.said=1; say('surprise'); $('shade').style.opacity=1; } if(S.t>this.fill[1]+7.2) this.next(); },
   up(){ if(S.t>this.fill[1]+4.4) this.next(); },
   next(){ if(need('night')) go(Night); },
-  draw(){ const k=ease5((S.t-this.back[0])/(this.back[1]-this.back[0])), a=closeCam(40,S.px), b=wideCam('knit'); G.cam=lerpCam(a,b,k); G.light=lightMix(CLOSE,NOL,k); G.begin(); G.draw('base_day'); const q=1-ss(11,15,G.cam.w); if(q>0){ G.draw('linen_a',{a:q}); G.draw('linen_b',{a:q}); } drawPiece(1-ss(this.back[1]-.5,this.back[1]+.5,S.t)); treeFill((S.t-this.fill[0])/(this.fill[1]-this.fill[0])); }
+  draw(){ const k=ease5((S.t-this.back[0])/(this.back[1]-this.back[0])), a=closeCam(40,S.px), b=wideCam('knit'); G.cam=lerpCam(a,b,k); G.light=lightMix(CLOSE,NOL,k); G.begin(); const w=G.cam.w, a0=ss(0,.45,S.t); if(a0<1) drawKnit(G,40,{});   // 先从“刚织完”的画面淡到整片织片，镜头还没动
+    else { G.draw('base_day'); const q=1-ss(11,15,w); if(q>0){ G.draw('linen_a',{a:q}); G.draw('linen_b',{a:q}); } } drawPiece(a0*(1-ss(20,26,w))); treeFill((S.t-this.fill[0])/(this.fill[1]-this.fill[0])); }
 };
-const drawPiece=a=>{ if(a>0) drawFull(G,{f:[.3,.3,.4,.5],top:.5,a}); };   // 近景用的高清织片；拉远停稳后让位给按全景尺寸直接渲染的那张
+const drawPiece=a=>{ if(a>0) drawFull(G,{f:[.3,.3,.4,.5],top:.5,a}); };   // 近景用的高清织片。镜头还在快速后退时就让位给按全景尺寸渲染的那张；停稳了再换，会先糊一下再清楚
 function treeFill(p){ if(p<=0) return; G.warp=[K.W0,K.W1,99,0]; if(p>=1.15) G.draw('tree',{}); else G.draw('tree',{g:[4.42,.72,p*32,1]}); }
 const Night={
   enter(){ S={t:0,n:0}; hush('surprise'); Sound.night(); },
@@ -260,7 +265,13 @@ async function again(){ if(S.bye) return; S.bye=1; S.still=false; $('again').cla
 async function first(){ go(Bow); while(!(G.tex.parcel&&S.reel.has(0))) await sleep(20); await sleep(60); $('dark').style.opacity=0; Promise.all([sleep(700),inFont(TEXT.opening)||Promise.race([allFont,sleep(5000)])]).then(()=>{ if(scene===Bow&&S.mode!=='auto'&&S.mode!=='run') say('opening'); }); $('mute').classList.add('on'); }
 
 let last=0;
-function frame(ms){ requestAnimationFrame(frame); const dt=clamp((ms-last)/1000,.001,.05); last=ms; if(!scene||lost) return; clock+=dt; if(scene===Night&&S.still) return; const t=DBG&&performance.now(); pump(); scene.update(dt); scene.draw(); if(DBG) DBG(dt,performance.now()-t); }
+/* 手机跟不上的时候（连着四十帧里有三分之一以上慢于每秒四十来张），快速移动中的画面少画一些像素，一停下来就恢复原样。
+   少画了也没变快（比如省电模式本来就只刷新一半），就恢复，不再动。跟得上的手机从头到尾都是原画质 */
+const Pace={ v:1, n:0, slow:0, sum:0, from:0, off:false,
+  fast(){ return scene===Knit?Math.abs(S.sp||0)>.35:scene===Reveal?S.t>.8&&S.t<3.7:scene===Push?S.t>.4&&S.t<2.3:false; },
+  tick(dt){ const f=!this.off&&!G.noLow&&this.fast(); G.res=f?this.v:1; if(!f){ this.n=this.slow=this.sum=0; return; } this.n++; this.sum+=Math.min(dt,.1); if(dt>.024) this.slow++; if(this.n<40) return; const a=this.sum/this.n, bad=this.slow>13; this.n=this.slow=this.sum=0;
+    if(bad&&this.v>.65){ if(this.v===1) this.from=a; this.v=this.v>.9?.8:.64; } else if(bad&&a>this.from*.88){ this.v=1; this.off=true; } } };
+function frame(ms){ requestAnimationFrame(frame); const raw=(ms-last)/1000, dt=clamp(raw,.001,.05); last=ms; if(!scene||lost) return; clock+=dt; if(scene===Night&&S.still) return; const t=DBG&&performance.now(); pump(); scene.update(dt); Pace.tick(raw); scene.draw(); G.end(); if(DBG) DBG(dt,performance.now()-t); }
 let DBG=null;
 
 let allFont=Promise.resolve();
@@ -272,7 +283,7 @@ async function newEmoji(){ const c=document.createElement('canvas'); c.width=c.h
 /* 小字库里有没有这句话的全部用字。改过的文案可能要用到大字库，那就等它到了再显示，免得先出现别的字体 */
 const inFont=t=>{ const r=M.font.zq0.u.split(',').map(x=>x.slice(2).split('-').map(h=>parseInt(h,16))); return [...String(t).replace(EMO,'').replace(/\s/g,'')].every(c=>{ const n=c.codePointAt(0); return r.some(q=>n>=q[0]&&n<=(q[1]||q[0])); }); };
 
-if(location.hash.includes('debug')) self.YARA={Sound,get scene(){return document.documentElement.dataset.scene},get S(){return S},get G(){return G},go:n=>go(ALL[n]),ALL,need,set dbg(f){DBG=f},M,fitAll,setWords,size,pack,words,DAYS,seen,setDays,pages,plainText,PIC,get keep(){return keep},get stops(){return stops},get ready(){return fontsIn},skipText(){ for(const j of stops) seen.add(j); }};
+if(location.hash.includes("debug")) self.YARA={closeCam,wideCam,Pace,Sound,get scene(){return document.documentElement.dataset.scene},get S(){return S},get G(){return G},go:n=>go(ALL[n]),ALL,need,set dbg(f){DBG=f},M,fitAll,setWords,size,pack,words,DAYS,seen,setDays,pages,plainText,PIC,get keep(){return keep},get stops(){return stops},get ready(){return fontsIn},skipText(){ for(const j of stops) seen.add(j); }};
 async function start(){
   setWords(); await fonts();
   try{ G=new GL(cv); }catch(e){ size(); return Plain.start({M,bytes,say,hush,words,flip,days:async()=>{ while(!fontsIn) await sleep(30); return stops.map(j=>[j,DAYS.get(j)]); },cam:wideCam,date:j=>{ showDate(j); words.date.classList.toggle('on',j>0); }}); }

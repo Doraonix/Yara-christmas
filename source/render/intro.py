@@ -20,20 +20,22 @@ def cloth_state(top=0.,bot=0.,left=0.,right=0.,tie=1.,nu=455,nv=640):
     ez=lambda p: p
     # wavy, slightly hand-cut edges
     # --- 1. sides, in the plane across the strip
+    # laid: how far each point of a flap has been put down behind the turning edge (0 = still up or on top, 1 = lying flat)
+    laid=lambda sd,c,p: np.where(sd>0,sst(-1.,4.,c+5*float(sst(.5,.95,p))-sd),1.); side_laid=np.ones_like(U); end_laid=np.ones_like(U)
     ridge=.20; over_n=np.clip(np.abs(U-KX)-HX,0,None); lift_n=1.02*np.exp(-((V-needle_y(0))/1.05)**2)*sst(-.15,.50,over_n)       # the needle shows through the folded sides
     X=U.copy(); Zs=np.zeros_like(U); NXs=np.zeros_like(U)
     for sg,p in ((-1,left),(1,right)):
         s=(U-KX)*sg-HX; m=s>0; 
         lead=1-.16*((V-4.)/28.)**2+.05*noise1(V,3+sg,.22)                               # the hand holds the flap near the middle
         lead=lead+(1-lead)*sst(.72,1.,p); pp=np.clip(p*1.10*lead,0,1); R=np.where(p<=0,ridge*.5+0*pp,ridge*.5*(1-sst(0,.25,pp))+(.20+3.0*np.sin(np.pi*pp)**.9)*sst(0,.25,pp)*(1-sst(.86,1,pp)*.9))
-        c=(SIDE if sg<0 else SIDE_R)*pp; xo,zo,nx,_=roll(s,c,R); X=np.where(m,KX+sg*(HX+xo),X); Zs=np.where(m,zo+lift_n*(1-sst(.05,.45,pp)),Zs)
+        c=(SIDE if sg<0 else SIDE_R)*pp; side_laid=side_laid*laid(s,c,p); xo,zo,nx,_=roll(s,c,R); X=np.where(m,KX+sg*(HX+xo),X); Zs=np.where(m,zo+lift_n*(1-sst(.05,.45,pp)),Zs)
     bend=.17*sst(.46,.0,np.where(U>KX+HX,u[-1]-U,9.))                                    # the hem of the right flap bends down and catches the light, so that it reads as lying on top
     # --- 2. top and bottom flaps carry the folded sides with them
     Y=V.copy(); Z=Zs-bend; rest_=np.zeros_like(U)
     for sg,h,L,p,Rc in ((1,HY1,TOPL,top,.66),(-1,-HY0,BOTL,bot,.55)):
         s=V*sg-h; m=s>0; lead=1-.13*((X-KX)/11.)**2*np.sign(1)+.035*noise1(X,11+sg,.35)
         lead=lead+(1-lead)*sst(.72,1.,p); pp=np.clip(p*1.10*lead,0,1); Rk=Rc; R=Rk*(1-sst(0,.3,pp))+(.25+4.4*np.sin(np.pi*pp)**.85)*sst(0,.3,pp)*(1-sst(.86,1,pp)*.9) if p>0 else np.full_like(X,Rk)
-        c=L*pp; yo,zo,ny,nz=roll(s,c,R); Zb=Zs-bend*np.clip(nz,0,1); Y=np.where(m,sg*(h+yo+Zb*ny),Y); Z=np.where(m,zo+Zb*nz,Z); rest_=np.where(m,sst(0,1.6,s-c-np.pi*R),rest_)
+        c=L*pp; end_laid=end_laid*laid(s,c,p); yo,zo,ny,nz=roll(s,c,R); Zb=Zs-bend*np.clip(nz,0,1); Y=np.where(m,sg*(h+yo+Zb*ny),Y); Z=np.where(m,zo+Zb*nz,Z); rest_=np.where(m,sst(0,1.6,s-c-np.pi*R),rest_)
     ax_=np.abs(X-KX); Z=Z+rest_*(.50*np.exp(-((Y-needle_y(0))/1.25)**2)*sst(HX+.2,HX-1.2,ax_)+.42*np.exp(-((X-9.5)/1.0)**2-((Y-needle_y(0))/1.0)**2))         # they lie on something long and straight
     # --- 3. soft body of the closed parcel: a pillow squeezed by the yarn, with gathers running away from it
     clo=(1-sst(.0,.35,max(top,bot)))
@@ -57,10 +59,10 @@ def cloth_state(top=0.,bot=0.,left=0.,right=0.,tie=1.,nu=455,nv=640):
     # --- 4. hem all round the edge
     e=np.minimum.reduce([U-u[0],u[-1]-U,V-v[0],v[-1]-V]); hem=sst(.62,.50,e)*.05-.035*np.exp(-((e-.56)/.05)**2)
     # --- 5. where it already lies open it is the cloth of the sample
-    hf=hz(U.ravel(),V.ravel()).reshape(U.shape)-GZ; opened=np.ones_like(U); 
-    for sg,p in ((-1,left),(1,right)): s=(U-KX)*sg-HX; opened=np.where(s>0,opened*(1-(1-sst(.80,1.0,p))*sst(0,3.,s)),opened)
-    for sg,h,L,p in ((1,HY1,TOPL,top),(-1,-HY0,BOTL,bot)): s=V*sg-h; opened=np.where(s>0,opened*(1-(1-sst(.80,1.0,p))*sst(0,3.,s)),opened)
-    fin=opened*sst(.55,1.,min(1.,(top+bot+left+right)/4))
+    # Its folds are there from the start, underneath, and in each flap as soon as it has been put down; opening only uncovers them (they used to
+    # swell up at the very end). A side that still lies on top follows what is under it
+    hf=hz(U.ravel(),V.ravel()).reshape(U.shape)-GZ; begun=float(sst(0,.25,max(top,bot))); fin=side_laid*end_laid*begun
+    if begun>0: Z=Z+(hz(X.ravel(),Y.ravel()).reshape(U.shape)-GZ)*sst(HX+1.,HX+.1,np.abs(X-KX))*(np.abs(U-KX)>HX)*(1-side_laid)*end_laid*begun
     Z=np.maximum(Z+hem*(1-.0*fin)+hf*fin+GZ,TZ+.02)
     # --- 6. the folded sides are pressed down by the flaps lying on them; otherwise the hump over the ends of the needle shows through near the edge
     ny=needle_y(0); low=(V>HY0+.3)&(V<HY1-.3)&(np.abs(U-KX)>HX)&(np.abs(X-KX)>HX-3)&(np.abs(Y-ny)<7)
@@ -84,10 +86,16 @@ def keep_under(parts,A):
         if m.any(): r=q[m]; zz=z[m]; r[:,:,2]=np.where(np.isfinite(zz),np.minimum(r[:,:,2],zz-.12),r[:,:,2]); p[i[m]]=r
     return parts
 def mat_linen_uv():
-    m=mat_linen(); t=m.node_tree; tc=[n for n in t.nodes if n.type=='TEX_COORD'][0]; a=t.nodes.new('ShaderNodeAttribute'); a.attribute_name='flat'
+    m=mat_linen(); t=m.node_tree; matt_edge(t); tc=[n for n in t.nodes if n.type=='TEX_COORD'][0]; a=t.nodes.new('ShaderNodeAttribute'); a.attribute_name='flat'
     for l in list(t.links):
         if l.from_node==tc: t.links.new(a.outputs['Vector'],l.to_socket)
     return m
+def matt_edge(t):
+    """no sheen and no gloss where the cloth turns away from the camera: it drew a dotted white line round the parcel"""
+    p=[n for n in t.nodes if n.type=='BSDF_PRINCIPLED'][0]; w=t.nodes.new('ShaderNodeLayerWeight'); w.inputs['Blend'].default_value=.5
+    m=t.nodes.new('ShaderNodeMapRange'); m.interpolation_type='SMOOTHSTEP'; m.inputs['From Min'].default_value=.55; m.inputs['From Max'].default_value=.85; m.inputs['To Min'].default_value=1.; m.inputs['To Max'].default_value=0.; t.links.new(w.outputs['Facing'],m.inputs['Value'])
+    for s in ('Specular IOR Level','Sheen Weight'):
+        k=t.nodes.new('ShaderNodeMath'); k.operation='MULTIPLY'; k.inputs[0].default_value=p.inputs[s].default_value; t.links.new(m.outputs[0],k.inputs[1]); t.links.new(k.outputs[0],p.inputs[s])
 def add_parcel(mat,prev=None,**st):
     U,V,X,Y,Z=cloth_state(**st); o=mesh_grid('parcel',X,Y,Z,mat); at=o.data.attributes.new('flat','FLOAT_VECTOR','POINT'); at.data.foreach_set('vector',np.stack([U,V,U*0],-1).astype(np.float32).ravel()); return o
 def mat_table():

@@ -7,27 +7,28 @@ from intro import *
 import os
 D=np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)),'sim','untie.npz')); F,G,NA,SP,DD=D['F'],D['G'],int(D['na']),D['split'],D['D']
 FW1=1236; FWO=1236; FWS=1440      # 画面宽（像素）：抽线、布打开、静止的大图。布打开时大半块布是不动的，窄了会看出发软
-KW={**yarn_kw(.8,.25),'twist':.45,'fuzz':190,'fuzz_len':(.2,.75),'loose':1.3}
+KW={**yarn_kw(.8,.25),**LOOSE,'fuzz':190,'fuzz_len':(.2,.75)}
 _end=lay(chain(F,G,NA,SP,len(F)+len(G)-1)); YEND=float(_end[0,1]); LCON=float(np.linalg.norm(np.diff(_end,axis=0),axis=1).sum())+HID*.22; NPT=int((len(_end)+HID)*1.6)
-KWS={**yarn_kw(.8,.25),'twist':.40,'fuzz':330,'fuzz_len':(.2,.7),'loose':1.5}
-# frames of the pull: dense where the finger leads, then every second 60th
+KWS={**yarn_kw(.8,.25),**LOOSE,'fuzz':270,'fuzz_len':(.2,.65)}
+# frames of the pull: dense where the finger leads, then 60 a second while the yarn flies off (30 looked choppy)
 def pull_list():
     n=len(F); d=DD[:n]; want=[]; x=0.
     while x<d[-1]: want.append(x); x+=np.interp(x,[0,1.4,4,19],[.12,.12,.36,.46])
-    a=[float(np.interp(w,d,np.arange(n))) for w in want]; b=[float(k) for k in range(n,n+len(G),2)]; return a+b
+    a=[float(np.interp(w,d,np.arange(n))) for w in want]; b=[float(k) for k in range(n,n+len(G))]; return a+b
 def chain_at(k):
     i=int(np.floor(k)); f=k-i; A=chain(F,G,NA,SP,i); return A if f<1e-6 else A*(1-f)+chain(F,G,NA,SP,i+1)*f
 def base(th=4,seed=0):
     reset(); s=bpy.context.scene; s.render.threads=th; s.cycles.seed=seed; add_table(); lights(); cam()
 def parcel(name,fw,spp,th=4):
     base(th); add_parcel(mat_linen_uv(),tie=1.); shoot(name,(CX-FW/2,CX+FW/2,CY-FH/2,CY+FH/2),fw=fw,spp=spp)
-def pull(i,k,name,fw=FW1,spp=14,th=4,fast=False):
+def pull(i,k,name,fw=FW1,spp=None,th=4,fast=False):
+    spp=spp or (16 if fast else 28)
     base(th); P=chain_at(k); fr=k>=146; o=add_hair('bow',yarn_from_sim(P,KW,front=fr),mat_wool(transl=.45)); add_parcel(mat_linen_uv(),tie=1.)      # from 146 on the yarn has left the back of the parcel
     if fast:
-        a=np.concatenate([p.reshape(-1,3) for p,_,_ in yarn_from_sim(chain_at(max(0,k-.5)),KW,front=fr)]); b=np.concatenate([p.reshape(-1,3) for p,_,_ in yarn_from_sim(chain_at(k+.5),KW,front=fr)]); velocity(o,(b-a)*2); blur_on(.55)      # k counts 60ths, the film runs at 30
+        a=np.concatenate([p.reshape(-1,3) for p,_,_ in yarn_from_sim(chain_at(max(0,k-.5)),KW,front=fr)]); b=np.concatenate([p.reshape(-1,3) for p,_,_ in yarn_from_sim(chain_at(k+.5),KW,front=fr)]); velocity(o,(b-a)*2); blur_on(.40)      # k counts 60ths; the shutter counts 30ths
     q=lay(P,front=fr); vis=(q[:,2]>TZ)&(q[:,1]>CY-FH/2-1)&~((np.abs(q[:,0]-KX)<HX-1)&(q[:,1]>HY0+1)&(q[:,1]<HY1-1)&(q[:,2]<GZ+.6)); q=q[vis]; m=.5+(.8 if fast else 0)
     box=(max(CX-FW/2,q[:,0].min()-.7-m*.4),min(CX+FW/2,q[:,0].max()+1.9+m*.4),max(CY-FH/2,q[:,1].min()-1.9),min(CY+FH/2,q[:,1].max()+.8)); shoot(name,box,fw=fw,spp=spp)
-def opening(t,name,fw=FWO,spp=10,th=4,blur=True):
+def opening(t,name,fw=FWO,spp=12,th=4,blur=True):
     base(th); st=open_state(t); A=cloth_state(**st); wool=mat_wool(transl=.45); mat=mat_linen_uv(); U,V=A[0],A[1]
     o=mesh_grid('parcel',A[2],A[3],A[4],mat); at=o.data.attributes.new('flat','FLOAT_VECTOR','POINT'); at.data.foreach_set('vector',np.stack([U,V,U*0],-1).astype(np.float32).ravel())
     line=lambda st,A: yarnify_fixed(strand_over(st,A,YEND,LCON,NPT),RY,0,(len(_end)+HID)*.21,KW)
@@ -40,9 +41,9 @@ OPEN_FPS=30
 # 要渲的帧。44、45 和 68 以后布几乎不动，每三帧留一张，网页在中间平滑过渡；86 起已经完全静止，直接用 opened
 OPEN_LIST=[*range(1,44),46,*range(47,68),70,73,76,79,82,85]
 def jobs():
-    L=[('parcel_1236.png',lambda: parcel('parcel_1236.png',1236,20)),('parcel.png',lambda: parcel('parcel.png',FWS,28)),('opened.png',lambda: opening(OPEN_T,'opened.png',FWS,28,blur=False))]
-    for i,k in enumerate(pull_list()): L.append((f'pull_{i:03d}.png',(lambda i=i,k=k: pull(i,k,f'pull_{i:03d}.png',fast=k>=len(F)))))
+    L=[('parcel_1236.png',lambda: parcel('parcel_1236.png',1236,32)),('parcel.png',lambda: parcel('parcel.png',FWS,44)),('opened.png',lambda: opening(OPEN_T,'opened.png',FWS,40,blur=False))]
     for i in OPEN_LIST: L.append((f'open_{i:03d}.png',(lambda i=i: opening(i/OPEN_FPS,f'open_{i:03d}.png'))))
+    for i,k in enumerate(pull_list()): L.append((f'pull_{i:03d}.png',(lambda i=i,k=k: pull(i,k,f'pull_{i:03d}.png',fast=k>=len(F)))))
     return L
 if __name__=='__main__':
     a=sys.argv[1:]

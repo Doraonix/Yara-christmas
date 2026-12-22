@@ -14,10 +14,16 @@ def shots():
             X=lambda x:(int(x)-fw/2)/p+CX; Y=lambda y:CY-(int(y)-fh/2)/p
             d[n]=[X(l),Y(b),X(r),Y(t)]
     return d
-def grade(a):
-    """the exact grade of the approved sample"""
+KEEP=.8                                                           # 亮部的细节保留多少：0 和样图的压法完全一样
+def grade(a,fw=None):
+    """the exact grade of the approved sample. It presses the brightest part together, and with it the fibres of the white wool:
+    given the width of the whole frame (fw), the fine detail that was lost there is put back; colour and overall brightness stay as they are"""
     lin=np.clip(a,0,1)**2.2*np.array([1.13,1.085,1.02],np.float32); g=np.clip(lin,0,1)**(1/2.2)
-    return np.clip(np.where(g>.80,.80+(1-np.exp(-(g-.80)/.17))*.17,g),0,1)
+    c=lambda v: np.where(v>.80,.80+(1-np.exp(-(v-.80)/.17))*.17,v); o=np.clip(c(g),0,1)
+    if not fw: return o
+    L=g.max(2); s=max(1.2,5*fw/3240); m=gf(L,s); v=gf(L*L,s)-m*m; k=v/(v+.0025); base=gf(k,s)*L+gf(m-k*m,s); d=L-base       # base: the light without the fibres (edges kept)
+    sl=np.where(base>.80,np.exp(-(base-.80)/.17),1.); w=np.clip((base-.72)/.10,0,1); t=c(L)*(1-w)+w*np.clip(c(base)+d*(sl+(1-sl)*KEEP),0,.985)
+    return np.clip(o*(t/np.maximum(c(L),1e-4))[...,None],0,1)
 def load(n):
     im=Image.open(OUT+n+'.png'); al=im.getchannel('A') if im.mode in('RGBA','RGBa') else None
     return np.asarray(im.convert('RGB')).astype(np.float32)/255,(np.asarray(al).astype(np.float32)/255 if al is not None else None)
@@ -26,7 +32,7 @@ def save(name,rgb,alpha=None,q=82,aq=88):
     im=Image.fromarray(u) if alpha is None else Image.fromarray(np.dstack([u,(np.clip(alpha,0,1)*255+.5).astype(np.uint8)]),'RGBA')
     im.save(DST+name+'.webp',quality=q,method=6,**({'alpha_quality':aq} if alpha is not None else {})); return os.path.getsize(DST+name+'.webp')
 # ---------------------------------------------------------------- everything the page needs
-from scipy.ndimage import gaussian_filter as gf, binary_dilation as bd, label, sum as ndsum
+from scipy.ndimage import gaussian_filter as gf, binary_dilation as bd, label, sum as ndsum, shift as nshift
 S=None
 def fresh(name,*src):
     """convert again only if a render is newer than the webp"""
@@ -37,15 +43,30 @@ def crop(rgb,rect,box):
     """cut a box (picture coordinates) out of a picture; snaps to whole pixels"""
     h,w=rgb.shape[:2]; px=(rect[2]-rect[0])/w; l=max(0,int(round((box[0]-rect[0])/px))); r=min(w,int(round((box[2]-rect[0])/px))); t=max(0,int(round((rect[3]-box[3])/px))); b=min(h,int(round((rect[3]-box[1])/px)))
     return rgb[t:b,l:r],[rect[0]+l*px,rect[3]-b*px,rect[0]+r*px,rect[3]-t*px]
-def plain(name,src=None,q=80,box=None,m=0):
+def onto(a,ra,r,shape):
+    """a picture (rect ra) laid onto the pixels of another one (rect r); both have the same scale"""
+    H,W=shape; px=(r[2]-r[0])/W; l=int(round((ra[0]-r[0])/px)); t=int(round((r[3]-ra[3])/px)); h,w=a.shape[:2]; o=np.zeros((H,W)+a.shape[2:],np.float32); y0,x0,y1,x1=max(0,t),max(0,l),min(H,t+h),min(W,l+w); o[y0:y1,x0:x1]=a[y0-t:y1-t,x0-l:x1-l]; return o
+def needle_clean(a,name,j):
+    """the dark specks in the grain of the needle look like pores from close by. dash_XX says where they are and how deep; they are evened out
+    where the needle shows between the stitches (mask_XX = yarn in front). How much a speck darkens depends on how bright the place is: measured from the picture itself"""
+    if f'dash_{j:02d}' not in S or f'mask_{j:02d}' not in S: return a
+    r=S[name]; im=np.asarray(Image.open(OUT+f'dash_{j:02d}.png').convert('RGBA')).astype(np.float32)/255; D=onto(im,S[f'dash_{j:02d}'],r,a.shape[:2]); M=onto(load(f'mask_{j:02d}')[1],S[f'mask_{j:02d}'],r,a.shape[:2]); rm=S[f'mask_{j:02d}']; X=np.linspace(r[0],r[2],a.shape[1]); inside=((X>rm[0]+.05)&(X<rm[2]-.05)).astype(np.float32)[None]
+    on=D[...,3]; vis=((on>.98)&(M<.02)&(inside>0)).astype(np.float32); k=gf(vis,5)+1e-6; ok=(vis>0)&(k>.6); flat=lambda v: v-gf(v*vis,5)/k; q=np.log(1-.75*np.clip(1-D[...,:3],0,1)); y=np.log(np.clip(a,2e-3,1)); hy=np.stack([flat(y[...,c]) for c in range(3)],2)
+    def at(dy,dx): h=np.stack([flat(nshift(q[...,c],(dy,dx),order=1,mode='nearest')) for c in range(3)],2); return float(np.corrcoef(h[ok].ravel(),hy[ok].ravel())[0,1]),h
+    _,dy,dx=max((at(dy,dx)[0],dy,dx) for dy in np.arange(-1.25,1.3,.25) for dx in (-.25,0,.25)); h=at(dy,dx)[1]; B=np.linspace(.06,.94,8); o=a.copy()
+    for c in range(3):
+        b=gf(a[...,c]*vis,5)/k; e=[(h[...,c][u]*hy[...,c][u]).sum()/((h[...,c][u]**2).sum()+.02) if (u:=ok&(np.abs(b-x)<.10)).sum()>150 else np.nan for x in B]; g=np.isfinite(e); e=np.interp(B,B[g],np.clip(np.array(e)[g],0,1.2)); e=np.convolve(np.r_[e[0],e,e[-1]],[.25,.5,.25],'valid')
+        o[...,c]=a[...,c]*np.exp(-np.interp(b,B,e)*h[...,c]*np.clip(on*2-1,0,1)*(1-np.clip(M,0,1))*inside)
+    return o
+def plain(name,src=None,q=80,box=None,m=0,row=None):
     src=src or name
     if src not in S or not fresh(name,src): return
-    a,_=load(src); r=S[src]; a=grade(a)
+    a,_=load(src); r=S[src]; a=grade(needle_clean(a,src,row) if row else a,width(src))
     if box: a,r=crop(a,r,box)
     save(name,a,q=q); note(name,r,0,m)
 def sprite(name,q=88):
     if name not in S or not fresh(name,name): return
-    a,al=load(name); g=grade(np.where(al[...,None]>0,a,0)); save(name,g,al,q=q); note(name,S[name],1)
+    a,al=load(name); g=grade(np.where(al[...,None]>0,a,0),width(name)); save(name,g,al,q=q); note(name,S[name],1)
 def mask(name):
     """which pixels are yarn lying in front of the needle"""
     if name not in S or not fresh(name,name): return
@@ -61,7 +82,7 @@ def shade(name,src,dx=.20,dy=-.26,blur=.085,step=4):
 def patch(name,src,clean,q=74,box=None,thr=4.5,grow=3,fade=None):
     """only the part of a picture that differs from the clean plate, with a soft edge"""
     if src not in S or clean not in S or not fresh(name,src,clean): return
-    a=grade(load(src)[0]); b,r=plate(clean,S[src],a)
+    a=grade(load(src)[0],width(src)); b,r=plate(clean,S[src],a)
     if box: a,r2=crop(a,r,box); b,_=crop(b,r,box); r=r2
     d=np.abs(a-b).max(2)*255; k=gf(d,1.3)>thr; lb,n=label(k)
     if n: sz=ndsum(k,lb,np.arange(1,n+1)); k=np.isin(lb,np.nonzero(sz>90)[0]+1)
@@ -72,6 +93,18 @@ def patch(name,src,clean,q=74,box=None,thr=4.5,grow=3,fade=None):
     if len(ys)==0: return
     t,bm,l,rt=ys.min(),ys.max()+1,xs.min(),xs.max()+1; px=(r[2]-r[0])/a.shape[1]; a=a[t:bm,l:rt]; al=al[t:bm,l:rt]; r=[r[0]+l*px,r[3]-bm*px,r[0]+rt*px,r[3]-t*px]
     save(name,np.where(al[...,None]>0,a,0),al,q=q,aq=80); note(name,r,1)
+def tiled(name,clean,q=74,thr=4.5,grow=3,T=64,ap=2,cols=16):
+    """like patch, but kept as small tiles: the yarn fills only a small part of its bounding box, so a phone has far less to decode and to hand to the
+    graphics chip. In meta: g = which tiles of the frame (64 px, counted row by row), in the order in which they lie on the sheet; s = size of the sheet"""
+    if name not in S or clean not in S or not fresh(name,name,clean): return
+    a=grade(load(name)[0],width(name)); b,r=plate(clean,S[name],a); R=S[clean]; H,W=_pl[clean].shape[:2]; px=(R[2]-R[0])/W
+    d=np.abs(a-b).max(2)*255; k=gf(d,1.3)>thr; lb,n=label(k)
+    if n: sz=ndsum(k,lb,np.arange(1,n+1)); k=np.isin(lb,np.nonzero(sz>90)[0]+1)
+    k=bd(k,iterations=grow); al=np.clip(gf(k.astype(np.float32),1.6)*1.25-.12,0,1); al[al<1/255]=0
+    A=onto(a,r,R,(H,W)); L=onto(al,r,R,(H,W)); gw,gh=-(-W//T),-(-H//T); P=lambda v: np.pad(v,((ap,gh*T-H+ap),(ap,gw*T-W+ap))+((0,0),)*(v.ndim-2),mode='edge'); A,L=P(A),P(L)
+    g=[j*gw+i for j in range(gh) for i in range(gw) if L[j*T:(j+1)*T+2*ap,i*T:(i+1)*T+2*ap].max()>0]; c=T+2*ap; w=min(cols,len(g)); h=-(-len(g)//cols); s=np.zeros((h*c,w*c,3),np.float32); sa=np.zeros((h*c,w*c),np.float32)
+    for n,t in enumerate(g): y,x=n//cols*c,n%cols*c; j,i=t//gw*T,t%gw*T; s[y:y+c,x:x+c]=A[j:j+c,i:i+c]; sa[y:y+c,x:x+c]=L[j:j+c,i:i+c]
+    save(name,s,sa,q=q,aq=80); note(name,R,1); meta[name].update(g=g,s=[w*c,h*c])
 def cover(m,W,H,T,ap,part=1500):
     """rectangles (tiles x0,x1,y0,y1) over the marked tiles; two are joined as long as that makes the whole sheet smaller"""
     R=[]
@@ -136,7 +169,7 @@ def deltas(prefix,q=85,q0=90,tol=1.6,T=64):
     if not any(fresh(n,n) for n in names): return
     src=None
     for n in names:
-        a=grade(load(n)[0]); H,W=a.shape[:2]
+        a=grade(load(n)[0],width(n)); H,W=a.shape[:2]
         if src is None: src=a.copy(); cweb(DST+n+'.webp',a,q0); note(n,S[n]); meta[n]['s']=[W,H]; continue
         d=uniform_filter(np.abs(a-src).max(2)*255,9); ny,nx=-(-H//T),-(-W//T); m=np.pad(d,((0,ny*T-H),(0,nx*T-W))).reshape(ny,T,nx,T).max((1,3))>tol
         if not m.any(): m[0,0]=True
@@ -145,7 +178,7 @@ def deltas(prefix,q=85,q0=90,tol=1.6,T=64):
 _pl={}
 def plate(clean,r,a):
     """the matching part of the clean plate. The renderer may round a crop by one pixel, so find the exact place by comparing the background"""
-    if clean not in _pl: _pl[clean]=grade(load(clean)[0])
+    if clean not in _pl: _pl[clean]=grade(load(clean)[0],width(clean))
     P=_pl[clean]; R=S[clean]; H,W=P.shape[:2]; h,w=a.shape[:2]; px=(R[2]-R[0])/W; l0,t0=int(round((r[0]-R[0])/px)),int(round((R[3]-r[3])/px)); best=None
     for dx in (0,-1,1):
         for dy in (0,-1,1):
@@ -158,20 +191,20 @@ def main():
     global S; S=shots(); os.makedirs(DST,exist_ok=True)
     # close-up: rows, finished rows, bare linen, needles, yarn
     for j in range(1,40):
-        n=f'strip_{j:02d}'; yb=(j-1)*.72; plain(n,q=79,box=(4.4,yb-1.15 if j>2 else yb-2.6,15.6,yb+2.6))
+        n=f'strip_{j:02d}'; yb=(j-1)*.72; plain(n,q=79,box=(4.4,yb-1.15 if j>2 else yb-2.6,15.6,yb+2.6),row=j)
     for j in range(1,41): mask(f'mask_{j:02d}')
-    plain('strip_00',q=80,box=(4.4,-1.6,15.6,2.42)); plain('strip_00b',q=80,box=(4.4,-1.6,15.6,2.42))
-    for i in range(6): plain(f'full_{i}',q=78,m=1)
+    plain('strip_00b',q=80,box=(4.4,-1.6,15.6,2.42))
+    for i in range(6): plain(f'full_{i}',q=78,m=1,row=40 if i==5 else None)
     if all(f'full_{i}' in S for i in (4,5)) and fresh('strip_40','full_4','full_5'):
-        a=grade(load('full_4')[0]); b=grade(load('full_5')[0]); ra,rb=S['full_4'],S['full_5']; px=(ra[2]-ra[0])/a.shape[1]; k=int(round((rb[1]-ra[3])/px)); assert k<=0; j=np.concatenate([b[:b.shape[0]+k],a]); yb=39*.72; c,r=crop(j,[ra[0],ra[1],ra[2],rb[3]],(4.4,yb-1.15,15.6,yb+2.6)); save('strip_40',c,q=79); note('strip_40',r)
+        a=grade(load('full_4')[0],3240); b=grade(needle_clean(load('full_5')[0],'full_5',40),3240); ra,rb=S['full_4'],S['full_5']; px=(ra[2]-ra[0])/a.shape[1]; k=int(round((rb[1]-ra[3])/px)); assert k<=0; j=np.concatenate([b[:b.shape[0]+k],a]); yb=39*.72; c,r=crop(j,[ra[0],ra[1],ra[2],rb[3]],(4.4,yb-1.15,15.6,yb+2.6)); save('strip_40',c,q=79); note('strip_40',r)
     if 'linen_hi' in S and fresh('linen_a','linen_hi'):
-        g=grade(load('linen_hi')[0]); r=S['linen_hi']; h=g.shape[0]; m=h//2; ym=r[3]-(r[3]-r[1])*m/h; save('linen_a',g[:m],q=76); note('linen_a',[r[0],ym,r[2],r[3]]); save('linen_b',g[m:],q=76); note('linen_b',[r[0],r[1],r[2],ym])
+        g=grade(load('linen_hi')[0],3240); r=S['linen_hi']; h=g.shape[0]; m=h//2; ym=r[3]-(r[3]-r[1])*m/h; save('linen_a',g[:m],q=76); note('linen_a',[r[0],ym,r[2],r[3]],m=1); save('linen_b',g[m:],q=76); note('linen_b',[r[0],r[1],r[2],ym],m=1)      # m: shown much smaller while the camera moves in and out; without smaller copies the weave shimmers
     for n in ('tip_r','tip_l','strand_h','strand_l'): sprite(n)
     shade('shade_r','tip_r'); shade('shade_l','tip_l')
     patch('hitch','strip_00','strip_00b',q=88,box=(7.6,-.42,12.2,2.0),thr=3.5,fade=(-.40,-.12))
     # opening
     plain('parcel',q=92,m=1); plain('opened',q=90,m=1)      # 停留最久的几张压得轻一些
-    for f in sorted(glob.glob(OUT+'pull_*.png')): n=os.path.splitext(os.path.basename(f))[0]; patch(n,n,'parcel_1236',q=72)
+    for f in sorted(glob.glob(OUT+'pull_*.png')): tiled(os.path.splitext(os.path.basename(f))[0],'parcel_1236')
     deltas('open_')
     # reveal and ending
     patch('tree','tree_day','base_day',q=92,thr=7,grow=2); plain('base_day',q=92,m=1); plain('night',q=92,m=1)

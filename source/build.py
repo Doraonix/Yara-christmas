@@ -4,7 +4,8 @@ import numpy as np
 W='web/'; A=os.environ.get('YARA_ASSETS',W+'assets/'); D=os.path.dirname(os.path.abspath(__file__)); os.chdir(D)
 out=sys.argv[1] if len(sys.argv)>1 else '../dist/Yara.html'
 meta=json.load(open(A+'meta.json')); rd=lambda f: open(W+f,encoding='utf8').read()
-img={k:dict(v) for k,v in meta.items() if not k.startswith('_') and os.path.exists(A+k+'.webp')}
+img={k:dict(v) for k,v in meta.items() if not k.startswith('_') and k!='strip_00' and os.path.exists(A+k+'.webp')}
+big=lambda L: [max(img[k]['s'][i] for k in L) for i in (0,1)] if L else [1,1]                 # 这些小图里最宽、最高的，网页按这个大小开一块贴图反复用
 pull=sorted(k for k in img if re.fullmatch(r'pull_\d+',k)); opn=sorted(k for k in img if re.fullmatch(r'open_\d+',k))
 info=json.load(open('render/pull_info.json')) if os.path.exists('render/pull_info.json') else {'n':len(pull),'d':[i*.2 for i in range(len(pull))]}
 def where(k):
@@ -31,7 +32,7 @@ emo={}                                                          # 较新的表�
 for f in sorted(glob.glob(W+'emoji/*.webp')): b=open(f,'rb').read(); emo[chr(int(os.path.basename(f)[:-5],16))]=dict(p='font',o=len(P['font']),n=len(b)); P['font']+=b
 snd={}
 for f in sorted(glob.glob(W+'sound/*.mp3')): b=open(f,'rb').read(); k=os.path.splitext(os.path.basename(f))[0]; snd[k]=dict(p='snd',o=len(P['snd']),n=len(b)); P['snd']+=b
-M=dict(img=img,packs={k:[len(v),max(1,-(-len(v)//PART))] for k,v in P.items()},pull=pull,pullN=min(info['n'],len(pull)),pullD=[round(x,3) for x in info['d'][:info['n']]],open=opn,font=font,snd=snd,kao=kao,emo=emo)
+M=dict(img=img,pullS=big(pull),openS=big(opn[1:]),packs={k:[len(v),max(1,-(-len(v)//PART))] for k,v in P.items()},pull=pull,pullN=min(info['n'],len(pull)),pullD=[round(x,3) for x in info['d'][:info['n']]],open=opn,font=font,snd=snd,kao=kao,emo=emo)
 def pk(n):
     o=[]
     for k in range(M['packs'][n][1]):

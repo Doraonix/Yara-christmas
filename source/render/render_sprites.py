@@ -3,7 +3,7 @@ from gift import *
 import os
 def begin():
     reset(); c=add_cloth(); c.visible_camera=False; lights(); cam(); return mat_wool(transl=.45),yarn_kw(.8,1.)
-def tail_kw(kw): return {**kw,'twist':.40,'fuzz':int(kw['fuzz']*2.0),'fuzz_len':(.2,.7),'loose':1.5}
+def tail_kw(kw): return {**kw,**LOOSE,'fuzz':int(kw['fuzz']*1.6),'fuzz_len':(.2,.65)}
 YM=needle_y(20)
 def tip(right):
     f='tip_r.png' if right else 'tip_l.png'
