@@ -6,7 +6,7 @@
 from intro import *
 import os
 D=np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)),'sim','untie.npz')); F,G,NA,SP,DD=D['F'],D['G'],int(D['na']),D['split'],D['D']
-FW1=1236; FWO=960; FWS=1440
+FW1=1236; FWO=1236; FWS=1440      # 画面宽（像素）：抽线、布打开、静止的大图。布打开时大半块布是不动的，窄了会看出发软
 KW={**yarn_kw(.8,.25),'twist':.45,'fuzz':190,'fuzz_len':(.2,.75),'loose':1.3}
 _end=lay(chain(F,G,NA,SP,len(F)+len(G)-1)); YEND=float(_end[0,1]); LCON=float(np.linalg.norm(np.diff(_end,axis=0),axis=1).sum())+HID*.22; NPT=int((len(_end)+HID)*1.6)
 KWS={**yarn_kw(.8,.25),'twist':.40,'fuzz':330,'fuzz_len':(.2,.7),'loose':1.5}
