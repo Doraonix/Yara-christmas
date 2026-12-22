@@ -138,7 +138,8 @@ const Knit={
     const row=Math.floor(s.t+1e-4); if(row!==s.row){ if(row>s.row) Sound.row(row,s.sp); s.row=row; } Sound.knit(Math.min(1,Math.abs(s.sp)/6),s.t);
     // 日期和第 6 行的话
     showDate(s.t<=.02?0:clamp(Math.ceil(s.t-.45),1,40)); words.date.classList.toggle('on',s.t>.02);
-    if(s.gate!=null&&s.t>=5.985){ s.gateT+=dt; if(s.gateT>.15) say('row6'); if(s.gateT>3.8) s.gate=null; } if(s.gate==null){ if(s.t>5.9&&s.t<6.12) say('row6'); else { if(s.t<6.4&&words.row6.classList.contains('on')) s.rest=.55; hush('row6'); } }
+    const at6=s.t>5.9&&s.t<6.12; if(s.gate!=null){ if(s.t>=5.985){ s.gateT+=dt; if(s.gateT>3.8) s.gate=null; } else if(s.t<5.5) s.gateT=0; }   // 没读完就往回滑，再滑回来时重新停一次
+    if(at6){ if(s.gate==null||s.gateT>.15) say('row6'); } else { if(s.t>6&&s.t<6.4&&words.row6.classList.contains('on')) s.rest=.55; hush('row6'); }
     // 还没动手，或者停太久：线往下轻轻一坠
     const wait=s.t<=T0+.001?1.0:7; if(s.idle>wait&&!(s.gate!=null&&s.t>5.9)){ const c=(s.idle-wait)%3.0; s.hint=ss(0,.5,c)*(1-ss(.62,1.5,c)); } else s.hint*=Math.exp(-dt/.15);
     const st=knitState(Math.max(0,s.t)); const px=s.t>0&&st.f>0&&st.f<1?10+clamp((st.x-10)/6,-1,1)*.55:10; s.px+=(px-s.px)*(1-Math.exp(-dt/.35));
@@ -161,7 +162,7 @@ const Reveal={
   enter(prev){ S={t:0,px:prev.px,said:0}; words.date.classList.remove('on'); showDate(0); hush('row6'); need('tree','night'); Sound.reveal(); },
   update(dt){ const p=S.t; S.t+=dt; if(S.t>this.fill[0]&&!need('tree')) S.t=Math.min(S.t,this.fill[0]); if(p<this.fill[0]&&S.t>=this.fill[0]) Sound.fill(); if(S.t>this.back[1]) { drop('linen_a','linen_b','tip_l','tip_r','shade_l','shade_r','strand_h'); for(let k=30;k<=40;k++) drop(S2(k),MK(k)); }
     if(S.t>this.fill[1]+.35&&!S.said){ S.said=1; say('surprise'); $('shade').style.opacity=1; } if(S.t>this.fill[1]+7.2) this.next(); },
-  up(){ if(S.t>this.fill[1]+2.6) this.next(); },
+  up(){ if(S.t>this.fill[1]+4.4) this.next(); },
   next(){ if(need('night')) go(Night); },
   draw(){ const k=ease5((S.t-this.back[0])/(this.back[1]-this.back[0])), a=closeCam(40,S.px), b=wideCam('knit'); G.cam=lerpCam(a,b,k); G.light=lightMix(CLOSE,NOL,k); G.begin(); G.draw('base_day'); const q=1-ss(11,15,G.cam.w); if(q>0){ G.draw('linen_a',{a:q}); G.draw('linen_b',{a:q}); } drawPiece(1-ss(this.back[1]-.5,this.back[1]+.5,S.t)); treeFill((S.t-this.fill[0])/(this.fill[1]-this.fill[0])); }
 };
