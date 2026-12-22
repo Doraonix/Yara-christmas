@@ -37,7 +37,7 @@ uv venv -p 3.13 bvenv && uv pip install -p bvenv "bpy==5.2.6" numpy scipy pillow
 cd source/render && python linen.py                      # 亚麻布纹理
 python render_knit.py && python render_mask.py           # 四十行织片，和线圈的遮罩
 YARA_PY=$(which python) ./queue_intro.sh                 # 桌面、开场、揭晓和结尾；连同上一步，四核机器上大约五小时
-cd .. && python make_assets.py && python build.py
+cd .. && python make_assets.py && python build.py          # make_assets.py 需要 cwebp（apt install webp）
 ```
 
 蝴蝶结抽开的过程已经算好，存在 `source/render/sim/untie.npz`。想重算：
