@@ -5,6 +5,7 @@ import os
 KX,KY=11.0,5.6                       # centre of the bow
 HX,HY0,HY1=11.0,-6.9,18.1            # parcel: x = KX±HX, y = HY0..HY1
 SIDE=9.4; TOPL,BOTL=19.6,18.3        # lengths of the flaps
+SIDE_R=11.82                         # the right side flap is longer: only a slit is left for the yarn, and the needle stays hidden until the flaps open
 TZ=GZ-.06                            # table level
 sst=lambda a,b,x: (lambda t: t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 def roll(s,c,R):
@@ -13,9 +14,9 @@ def roll(s,c,R):
     x=np.where(s<c,s,c+R*np.sin(ph)-over); z=np.where(s<c,0,R*(1-np.cos(ph))); return x,z,-np.sin(ph),np.cos(ph)*np.where(s<c,1,1)
 def noise1(x,seed,k):
     r=np.random.default_rng(seed); return sum(r.normal(0,1)/(i+1)**.7*np.sin(x*k*(i+1)*(1+.2*r.uniform())+r.uniform(0,6.28)) for i in range(5))*.5
-def cloth_state(top=0.,bot=0.,left=0.,right=0.,tie=1.,nu=430,nv=640):
+def cloth_state(top=0.,bot=0.,left=0.,right=0.,tie=1.,nu=455,nv=640):
     """0 = folded, 1 = lying open. tie: how tightly the yarn squeezes the parcel"""
-    u=np.linspace(KX-HX-SIDE,KX+HX+SIDE,nu); v=np.linspace(HY0-BOTL,HY1+TOPL,nv); U,V=np.meshgrid(u,v,indexing='ij')
+    u=np.linspace(KX-HX-SIDE,KX+HX+SIDE_R,nu); v=np.linspace(HY0-BOTL,HY1+TOPL,nv); U,V=np.meshgrid(u,v,indexing='ij')
     ez=lambda p: p
     # wavy, slightly hand-cut edges
     # --- 1. sides, in the plane across the strip
@@ -25,7 +26,8 @@ def cloth_state(top=0.,bot=0.,left=0.,right=0.,tie=1.,nu=430,nv=640):
         s=(U-KX)*sg-HX; m=s>0; 
         lead=1-.16*((V-4.)/28.)**2+.05*noise1(V,3+sg,.22)                               # the hand holds the flap near the middle
         lead=lead+(1-lead)*sst(.72,1.,p); pp=np.clip(p*1.10*lead,0,1); R=np.where(p<=0,ridge*.5+0*pp,ridge*.5*(1-sst(0,.25,pp))+(.20+3.0*np.sin(np.pi*pp)**.9)*sst(0,.25,pp)*(1-sst(.86,1,pp)*.9))
-        c=SIDE*pp; xo,zo,nx,_=roll(s,c,R); X=np.where(m,KX+sg*(HX+xo),X); Zs=np.where(m,zo+lift_n*(1-sst(.05,.45,pp)),Zs)
+        c=(SIDE if sg<0 else SIDE_R)*pp; xo,zo,nx,_=roll(s,c,R); X=np.where(m,KX+sg*(HX+xo),X); Zs=np.where(m,zo+lift_n*(1-sst(.05,.45,pp)),Zs)
+    ef=np.where(U>KX+HX,u[-1]-U,9.); Zs=Zs-.17*sst(.46,.0,ef)                          # the hem of the right flap bends down and catches the light, so that it reads as lying on top
     # --- 2. top and bottom flaps carry the folded sides with them
     Y=V.copy(); Z=Zs.copy(); rest_=np.zeros_like(U)
     for sg,h,L,p,Rc in ((1,HY1,TOPL,top,.66),(-1,-HY0,BOTL,bot,.55)):
