@@ -48,6 +48,13 @@ cd source/render/sim && gcc -O3 -march=native -ffast-math -shared -fPIC -o rope.
 
 毛线是按纤维建的几何体，不是贴图；所有图都由同一台相机、同一盏灯渲染，网页按坐标把它们拼在一起。
 
+改了 `config.js` 里的文案、想让新用到的字最先加载，重新做一次字库（不做也不会缺字，只是第一句可能晚一点出现）：
+
+```bash
+cd source/fonts && npm pack chinese-fonts-zqfs@3.0.0 && tar xf chinese-fonts-zqfs-3.0.0.tgz && mkdir -p tmp
+python make_fonts.py package/dist/ZhuqueFangsong-Regular tmp
+```
+
 ## 检查
 
 ```bash
@@ -63,6 +70,7 @@ node test_first.js ../../dist/Yara.html out              # 第一屏在三种屏
 node test_drag.js ../../dist/Yara.html out               # 手指把线拖到不同位置停住
 node test_onefinger.js ../../dist/Yara.html              # 手指从拉线开始一直不抬，直接拖到织毛线
 node test_browsers.js webkit ../../dist/Yara.html out    # 换成 Safari 同源内核或 Firefox（webkit 改成 firefox）再走一遍，驱动要自己装
+node test_old.js chrome程序 ../../dist/Yara.html out     # 旧版 Chromium（72、80、90、98）从头走一遍，下载地址写在脚本开头
 node film.js ../../dist/Yara.html out                   # 逐帧录下整个过程，不受机器快慢影响
 node test_broken.js ../../dist/Yara.html out            # 文案区漏了引号或逗号时，会不会有提示
 node test_copy.js ../../dist/Yara.html 原文.txt          # 网页上显示的四句话和原文逐字比对，原文每行一句

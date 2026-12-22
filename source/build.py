@@ -14,7 +14,7 @@ def where(k):
     if k in('tree','base_day','night'): return 'end'
     return 'knit'
 PART=600000                                                     # 每段的字节数，必须是 3 的倍数
-order=['core','pull','open','knit','font','end','snd']; P={o:bytearray() for o in order}
+order=['core','font','pull','open','knit','end','snd']; P={o:bytearray() for o in order}
 for k in sorted(img,key=lambda k:(where(k),k)):
     b=open(A+k+'.webp','rb').read(); p=where(k); img[k].update(p=p,o=len(P[p]),n=len(b)); P[p]+=b
 def ur(f):

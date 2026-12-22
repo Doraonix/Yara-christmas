@@ -28,10 +28,10 @@ function pump(){ const q=queue[0]; if(!q) return; if(lost||dropped.has(q.n)){ if
 const dropped=new Set();
 function drop(...ns){ for(const n of ns){ if(busy.has(n)) dropped.add(n); G.free(n); } }
 /* 连续画面：提前解几帧，只留附近的 */
-class Reel{ static k=0;
+class Reel{
   constructor(names){ this.n=names; this.c=new Map(); this.b=new Set(); this.slot=new Map(); this.f=new Map(); this.id=++Reel.k; this.reset(); }
   reset(){ this.slot.clear(); this.free=['a','b','c'].map(x=>'f'+this.id+x); }
-  want(i,ahead=7,behind=2){ const a=Math.max(0,i-behind), b=Math.min(this.n.length-1,i+ahead); for(const k of [...this.c.keys()]) if(k<a-2||k>b+2){ done(this.c.get(k)); this.c.delete(k); }
+  want(i,ahead=7,behind=2){ const a=Math.max(0,i-behind), b=Math.min(this.n.length-1,i+ahead); for(const k of [...this.c.keys()]) if(k<a-(behind?2:0)||k>b+2){ done(this.c.get(k)); this.c.delete(k); }
     for(let r=0;r<=Math.max(ahead,behind)&&this.b.size<4;r++) for(const k of [i+r,i-r]) if(k>=a&&k<=b&&!this.c.has(k)&&!this.b.has(k)&&!(this.f.get(k)>2)&&this.b.size<4){ this.b.add(k); bitmap(this.n[k]).then(x=>{ this.dead?done(x):this.c.set(k,x); }).catch(()=>this.f.set(k,(this.f.get(k)||0)+1)).finally(()=>this.b.delete(k)); } }
   has(i){ return this.slot.has(i)||this.c.has(i)||this.f.get(i)>2; }
   /* 返回这一帧的贴图名；还没解好就返回 null */
@@ -40,6 +40,7 @@ class Reel{ static k=0;
   near(i){ let best=null; for(const k of [...this.slot.keys(),...this.c.keys()]) if(best==null||Math.abs(k-i)<Math.abs(best-i)) best=k; return best; }
   end(){ this.dead=1; for(const b of this.c.values()) done(b); this.c.clear(); for(const s of this.slot.values()) G.free(s); this.slot.clear(); }
 }
+Reel.k=0;
 
 /* ───────── 画面大小 ───────── */
 const FW=28.4, FH=28.4*2676/1236; let W=1,H=1,asp=2.165;
@@ -57,8 +58,8 @@ const closeCam=(t,x=10,w=10)=>{ const j=Math.max(0,t), h=w*asp; return {x,y:clam
 const lerpCam=(a,b,k)=>{ const w=a.w*Math.pow(b.w/a.w,k), q=Math.abs(b.w-a.w)<1e-6?k:(w-a.w)/(b.w-a.w); return {x:mix(a.x,b.x,q),y:mix(a.y,b.y,q),w}; };
 
 /* ───────── 文字 ───────── */
-const EMO=/(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?|[\u{1F3FB}-\u{1F3FF}])*)/gu;
-function lines(el,text){ el.textContent=''; String(text).split('\n').forEach((s,i)=>{ const l=document.createElement('span'); l.className='l'; l.style.transitionDelay=i*.32+'s'; for(const p of s.split(EMO)){ if(!p) continue; if(/\p{Extended_Pictographic}/u.test(p)&&!/^[\d#*]/.test(p)){ const e=document.createElement('span'); e.className='e'; e.textContent=p; l.append(e); } else l.append(p); } el.append(l); }); }
+let EMO; try{ EMO=new RegExp('(\\p{Extended_Pictographic}(?:\\uFE0F|\\u200D\\p{Extended_Pictographic}\\uFE0F?|[\\u{1F3FB}-\\u{1F3FF}])*)','gu'); }catch(e){ EMO=/([\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}](?:\uFE0F|\u200D[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?)*)/gu; }   // 第二种写法给旧内核用
+function lines(el,text){ el.textContent=''; String(text).split('\n').forEach((s,i)=>{ const l=document.createElement('span'); l.className='l'; l.style.transitionDelay=i*.32+'s'; s.split(EMO).forEach((p,q)=>{ if(!p) return; if(q%2){ const e=document.createElement('span'); e.className='e'; e.textContent=p; l.append(e); } else l.append(p); }); el.append(l); }); }
 const widest=el=>{ let m=0; el.style.whiteSpace='pre'; for(const l of el.querySelectorAll('.l')){ const r=document.createRange(); r.selectNodeContents(l); m=Math.max(m,r.getBoundingClientRect().width); } el.style.whiteSpace=''; return m; };
 /* 先按正常字号放；一行放不下就略缩小；再放不下才折行，保证任何字数都不会被截断 */
 function fit(el,base,maxH){ const avail=el.clientWidth, ls=[...el.querySelectorAll('.l')]; if(!ls.length||!avail) return;
@@ -206,14 +207,17 @@ function bind(){
 }
 /* 从头再来一遍 */
 async function again(){ if(S.bye) return; S.bye=1; S.still=false; $('again').classList.remove('on'); $('dark').style.opacity=1; Sound.again(); await sleep(1500); for(const p of words.ending.querySelectorAll('.p')) p.classList.remove('on'); $('shade').style.opacity=0; for(const n of Object.keys(G.tex)) G.free(n); Open.r=null; await first(); }
-async function first(){ go(Bow); while(!(G.tex.parcel&&S.reel.has(0))) await sleep(20); await sleep(60); $('dark').style.opacity=0; setTimeout(()=>{ if(scene===Bow&&S.mode!=='auto'&&S.mode!=='run') say('opening'); },700); $('mute').classList.add('on'); }
+async function first(){ go(Bow); while(!(G.tex.parcel&&S.reel.has(0))) await sleep(20); await sleep(60); $('dark').style.opacity=0; Promise.all([sleep(700),inFont(TEXT.opening)||Promise.race([allFont,sleep(5000)])]).then(()=>{ if(scene===Bow&&S.mode!=='auto'&&S.mode!=='run') say('opening'); }); $('mute').classList.add('on'); }
 
 let last=0;
 function frame(ms){ requestAnimationFrame(frame); const dt=clamp((ms-last)/1000,.001,.05); last=ms; if(!scene||lost) return; clock+=dt; if(scene===Night&&S.still) return; const t=DBG&&performance.now(); pump(); scene.update(dt); scene.draw(); if(DBG) DBG(dt,performance.now()-t); }
 let DBG=null;
 
+let allFont=Promise.resolve();
 async function fonts(){ if(!self.FontFace) return; const add=async(n,r)=>{ const f=new FontFace('ZQ',(await bytes(M.font[n])).slice().buffer,r?{unicodeRange:r}:{}); await f.load(); document.fonts.add(f); };
-  try{ await add('zq0',M.font.zq0.u); fitAll(); }catch(e){ console.warn('font',e); } add('zq1',M.font.zq1.u).then(fitAll).catch(()=>{}); }
+  try{ await add('zq0',M.font.zq0.u); fitAll(); }catch(e){ console.warn('font',e); } allFont=add('zq1',M.font.zq1.u).then(fitAll).catch(e=>console.warn('font',e)); }
+/* 小字库里有没有这句话的全部用字。改过的文案可能要用到大字库，那就等它到了再显示，免得先出现别的字体 */
+const inFont=t=>{ const r=M.font.zq0.u.split(',').map(x=>x.slice(2).split('-').map(h=>parseInt(h,16))); return [...String(t).replace(EMO,'').replace(/\s/g,'')].every(c=>{ const n=c.codePointAt(0); return r.some(q=>n>=q[0]&&n<=(q[1]||q[0])); }); };
 
 if(location.hash.includes('debug')) self.YARA={Sound,get scene(){return document.documentElement.dataset.scene},get S(){return S},get G(){return G},go:n=>go(ALL[n]),ALL,need,set dbg(f){DBG=f},M,fitAll,setWords,size,pack};
 async function start(){

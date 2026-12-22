@@ -1,7 +1,9 @@
 """朱雀仿宋（OFL 1.1）子集：
   zq0.woff2 默认文案和日期要用到的字，最先加载
   zq1.woff2 常用字（GB2312 一级 3755 字 + 标点、字母、数字），改文案时不会缺字
-emoji 一律不收进来，交给手机系统自带的彩色表情字体。"""
+emoji 一律不收进来，交给手机系统自带的彩色表情字体。
+用法：python make_fonts.py 原字体目录 临时目录
+原字体用 npm 包 chinese-fonts-zqfs@3.0.0 里的 dist/ZhuqueFangsong-Regular"""
 import glob,sys,os,re
 from fontTools.ttLib import TTFont
 from fontTools import subset
@@ -26,6 +28,7 @@ for i,p in enumerate(sorted(glob.glob(SRC+'/*.woff2'))):
 print('chunks',len(parts),'chars',len(have),'missing',''.join(sorted(want-have))[:80])
 m=Merger().merge(parts); m.save(TMP+'/all.ttf')
 cfg=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../web/config.js'),encoding='utf8').read() if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../web/config.js')) else ''
+cfg=re.sub(r'(?m)//.*$','',re.sub(r'(?s)/\*.*?\*/','',cfg))        # 先去掉注释：注释里落单的引号会让下面把引号内外弄反
 first=set(''.join(re.findall(r"'((?:[^'\\]|\\.)*)'",cfg)))|set('0123456789月日. ，。Yara'); first={c for c in first if not EMO(c)}&have
 cut(TMP+'/all.ttf',first,'zq0.woff2','woff2'); cut(TMP+'/all.ttf',have-first,'zq1.woff2','woff2')
 print({f:os.path.getsize(f)//1000 for f in('zq0.woff2','zq1.woff2')},'first',''.join(sorted(first)))
