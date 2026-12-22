@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 typedef double R;
+double self_scale=1;  /* 1: strands cannot pass through each other */
 static inline R cl(R x,R a,R b){return x<a?a:x>b?b:x;}
 static void segseg(const R*p1,const R*q1,const R*p2,const R*q2,R*s,R*t){
   R d1[3],d2[3],r[3];for(int k=0;k<3;k++){d1[k]=q1[k]-p1[k];d2[k]=q2[k]-p2[k];r[k]=p1[k]-p2[k];}
@@ -26,14 +27,14 @@ void step(int N,const int*rope,R*x,R*v,const R*w,const R*target,const int*drv,R 
     for(int it=0;it<iters;it++){
       for(int o=0;o<2;o++) for(int i=o;i<N-1;i+=2){ if(rope[i]!=rope[i+1]) continue; R*a=p+3*i,*b=p+3*i+3; R wa=drv[i]?0:w[i],wb=drv[i+1]?0:w[i+1]; if(wa+wb==0) continue; R d[3]={b[0]-a[0],b[1]-a[1],b[2]-a[2]}; R L=sqrt(d[0]*d[0]+d[1]*d[1]+d[2]*d[2])+1e-9; R c=(L-l0)/L/(wa+wb); for(int k=0;k<3;k++){a[k]+=wa*c*d[k];b[k]-=wb*c*d[k];} }
       for(int g=2;g<=4;g+=2){ R mn=g==2?1.86*l0:3.35*l0; for(int i=0;i+g<N;i++){ if(rope[i]!=rope[i+g]) continue; R*a=p+3*i,*b=p+3*(i+g); R wa=drv[i]?0:w[i],wb=drv[i+g]?0:w[i+g]; if(wa+wb==0) continue; R d[3]={b[0]-a[0],b[1]-a[1],b[2]-a[2]}; R L=sqrt(d[0]*d[0]+d[1]*d[1]+d[2]*d[2])+1e-9; R full=g*l0; R c=0; if(L<mn) c=.6*(L-mn)/L/(wa+wb); else c=bend*(L-full)/L/(wa+wb); for(int k=0;k<3;k++){a[k]+=wa*c*d[k];b[k]-=wb*c*d[k];} } }
-      for(int q=0;q<np;q++){ int i=pi[q],j=pj[q]; R*a=p+3*i,*b=a+3,*c=p+3*j,*e=c+3; R S,T; segseg(a,b,c,e,&S,&T); R n[3],L=0; for(int k=0;k<3;k++){ n[k]=(a[k]+(b[k]-a[k])*S)-(c[k]+(e[k]-c[k])*T); L+=n[k]*n[k]; } L=sqrt(L); R D=2*rad; if(L>=D||L<1e-7) continue;
+      for(int q=0;q<np;q++){ int i=pi[q],j=pj[q]; R*a=p+3*i,*b=a+3,*c=p+3*j,*e=c+3; R S,T; segseg(a,b,c,e,&S,&T); R n[3],L=0; for(int k=0;k<3;k++){ n[k]=(a[k]+(b[k]-a[k])*S)-(c[k]+(e[k]-c[k])*T); L+=n[k]*n[k]; } L=sqrt(L); R D=2*rad*self_scale; if(L>=D||L<1e-7) continue;
         R wa=drv[i]?0:w[i],wb=drv[i+1]?0:w[i+1],wc=drv[j]?0:w[j],we=drv[j+1]?0:w[j+1]; R W=wa*(1-S)*(1-S)+wb*S*S+wc*(1-T)*(1-T)+we*T*T; if(W<1e-9) continue; R lam=(D-L)/W/L*.9;
         R fr[3]; { R dd=0; for(int k=0;k<3;k++){ R va=(a[k]-x[3*i+k])*(1-S)+(b[k]-x[3*i+3+k])*S, vb=(c[k]-x[3*j+k])*(1-T)+(e[k]-x[3*j+3+k])*T; fr[k]=va-vb; dd+=fr[k]*n[k]/L; } for(int k=0;k<3;k++) fr[k]=(fr[k]-dd*n[k]/L)*mu/W; }
         for(int k=0;k<3;k++){ R u=lam*n[k]-fr[k]; a[k]+=wa*(1-S)*u; b[k]+=wb*S*u; c[k]-=wc*(1-T)*u; e[k]-=we*T*u; } }
       for(int i=0;i<N;i++) if(!drv[i]){ R z=p[3*i+2],qx=p[3*i],qy=p[3*i+1]; collide_box(p+3*i,rad,box); if(it==iters-1&&(p[3*i+2]!=z||p[3*i]!=qx||p[3*i+1]!=qy)){ p[3*i]-= (p[3*i]-x[3*i])*mu_box; p[3*i+1]-=(p[3*i+1]-x[3*i+1])*mu_box; } }
     }
     for(int i=0;i<3*N;i++){ v[i]=(p[i]-x[i])/h; x[i]=p[i]; }
-    R vm=60; for(int i=0;i<N;i++){ R L=sqrt(v[3*i]*v[3*i]+v[3*i+1]*v[3*i+1]+v[3*i+2]*v[3*i+2]); if(L>vm) for(int k=0;k<3;k++) v[3*i+k]*=vm/L; }
+    R vm=260; for(int i=0;i<N;i++){ R L=sqrt(v[3*i]*v[3*i]+v[3*i+1]*v[3*i+1]+v[3*i+2]*v[3*i+2]); if(L>vm) for(int k=0;k<3;k++) v[3*i+k]*=vm/L; }
   }
   free(p);free(x0);free(pi);free(pj);
 }

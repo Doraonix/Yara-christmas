@@ -2,10 +2,10 @@ from intro import *
 SC='/tmp/claude-0/s/871220695623/scratchpad/'
 cfg=json.loads(sys.argv[1]) if len(sys.argv)>1 else {}
 reset(); bpy.context.scene.render.threads=cfg.get('th',4)
-P=np.load(SC+'untie.npz'); F,na=P['F'],int(P['na']); k=cfg.get('k',0)
+D=np.load(SC+'untie.npz'); F,G,na,sp=D['F'],D['G'],int(D['na']),D['split']; k=cfg.get('k',0)
 kw={**yarn_kw(.8,.25),'twist':.45,'fuzz':190,'fuzz_len':(.2,.75),'loose':1.3}
 t0=time.time()
-if k is not None: add_hair('bow',yarn_from_sim(F[k],na,kw),mat_wool(transl=.45))
+if k is not None: add_hair('bow',yarn_from_sim(chain(F,G,na,sp,k),kw),mat_wool(transl=.45))
 if cfg.get('inner'):
     import render_sprites as rs; r2=np.random.default_rng(43); n=900; Pv=rs.strand_v_curve(n); kv={**kw,'fibres':60}
     add_hair('sv',yarnify(Pv,KP['r']*1.06,r2,color=np.repeat([WHITE],n,0),**kv),mat_wool(transl=.45))

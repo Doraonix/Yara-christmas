@@ -40,6 +40,17 @@ def strip0():
     P=spline(np.concatenate([P[::12],[(10.02,V0+R*.80,ZN+R*.60)],v[::9]]),n+80)
     p=yarnify(P,r*1.02,r2,color=np.repeat([WHITE],len(P),0),**kw)
     add_hair('w',p,wool); needle(V0); add_cloth(); lights(); cam(); shoot('strip_00.png',(CX-FW/2,CX+FW/2,V0-3.0,V0+1.9),spp=40)
+def bare():
+    """the needle alone"""
+    if os.path.exists(OUT+'strip_00b.png'): return
+    reset(); needle(V0); add_cloth(); lights(); cam(); shoot('strip_00b.png',(CX-FW/2,CX+FW/2,V0-3.0,V0+1.9),spp=40)
+def strand_l():
+    """a long straight piece hanging down; the page bends it"""
+    if os.path.exists(OUT+'strand_l.png'): return
+    wool,kw=begin(); n=2400; r2=np.random.default_rng(47); y=np.linspace(1.4,-27,n); x=10.2+0*y
+    z=hz(x,y)+KP['r']*1.0+.03*np.abs(smooth_noise(r2,1,n,16)[0])
+    p=yarnify(np.stack([x,y,z],1),KP['r']*1.08,r2,color=np.repeat([WHITE],n,0),rad_scale=1+.09*smooth_noise(r2,1,n,23)[0],**tail_kw(kw)); add_hair('s',p,wool)
+    shoot('strand_l.png',(9.0,12.4,-25.2,.6),spp=32,transparent=True)
 if __name__=='__main__':
     for k in (sys.argv[1:] or ['tip_r','tip_l','strand_h','strand_v','strip0']):
-        {'tip_r':lambda: tip(True),'tip_l':lambda: tip(False),'strand_h':strand_h,'strand_v':strand_v,'strip0':strip0}[k]()
+        {'tip_r':lambda: tip(True),'tip_l':lambda: tip(False),'strand_h':strand_h,'strand_v':strand_v,'strip0':strip0,'bare':bare,'strand_l':strand_l}[k]()

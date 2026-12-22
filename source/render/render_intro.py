@@ -1,0 +1,56 @@
+"""开场的渲染队列（已有的文件跳过，可以随时中断再继续）
+  parcel*.png      包好的包裹，没有线
+  pull_###.png     抽线：只渲染线和影子所在的一块
+  open_###.png     布打开
+  opened.png       完全打开的一帧，高清"""
+from intro import *
+import os
+SC=os.environ.get('YARA_TMP','/tmp/claude-0/s/871220695623/scratchpad/'); D=np.load(SC+'untie.npz'); F,G,NA,SP,DD=D['F'],D['G'],int(D['na']),D['split'],D['D']
+FW1=1236; FWO=960; FWS=1440
+KW={**yarn_kw(.8,.25),'twist':.45,'fuzz':190,'fuzz_len':(.2,.75),'loose':1.3}
+_end=lay(chain(F,G,NA,SP,len(F)+len(G)-1)); YEND=float(_end[0,1]); LCON=float(np.linalg.norm(np.diff(_end,axis=0),axis=1).sum())+HID*.22; NPT=int((len(_end)+HID)*1.6)
+KWS={**yarn_kw(.8,.25),'twist':.40,'fuzz':330,'fuzz_len':(.2,.7),'loose':1.5}
+# frames of the pull: dense where the finger leads, then every second 60th
+def pull_list():
+    n=len(F); d=DD[:n]; want=[]; x=0.
+    while x<d[-1]: want.append(x); x+=np.interp(x,[0,1.4,4,19],[.12,.12,.36,.46])
+    a=[float(np.interp(w,d,np.arange(n))) for w in want]; b=[float(k) for k in range(n,n+len(G),2)]; return a+b
+def chain_at(k):
+    i=int(np.floor(k)); f=k-i; A=chain(F,G,NA,SP,i); return A if f<1e-6 else A*(1-f)+chain(F,G,NA,SP,i+1)*f
+def base(th=4,seed=0):
+    reset(); s=bpy.context.scene; s.render.threads=th; s.cycles.seed=seed; add_table(); lights(); cam()
+def parcel(name,fw,spp,th=4):
+    base(th); add_parcel(mat_linen_uv(),tie=1.); shoot(name,(CX-FW/2,CX+FW/2,CY-FH/2,CY+FH/2),fw=fw,spp=spp)
+def pull(i,k,name,fw=FW1,spp=14,th=4,fast=False):
+    base(th); P=chain_at(k); o=add_hair('bow',yarn_from_sim(P,KW),mat_wool(transl=.45)); add_parcel(mat_linen_uv(),tie=1.)
+    if fast:
+        a=np.concatenate([p.reshape(-1,3) for p,_,_ in yarn_from_sim(chain_at(max(0,k-.5)),KW)]); b=np.concatenate([p.reshape(-1,3) for p,_,_ in yarn_from_sim(chain_at(k+.5),KW)]); velocity(o,(b-a)*2); blur_on(.55)      # k counts 60ths, the film runs at 30
+    q=lay(P); vis=(q[:,2]>TZ)&(q[:,1]>CY-FH/2-1)&~((np.abs(q[:,0]-KX)<HX-1)&(q[:,1]>HY0+1)&(q[:,1]<HY1-1)&(q[:,2]<GZ+.6)); q=q[vis]; m=.5+(.8 if fast else 0)
+    box=(max(CX-FW/2,q[:,0].min()-.7-m*.4),min(CX+FW/2,q[:,0].max()+1.9+m*.4),max(CY-FH/2,q[:,1].min()-1.9),min(CY+FH/2,q[:,1].max()+.8)); shoot(name,box,fw=fw,spp=spp)
+def opening(t,name,fw=FWO,spp=10,th=4,blur=True):
+    base(th); st=open_state(t); A=cloth_state(**st); wool=mat_wool(transl=.45); mat=mat_linen_uv(); U,V=A[0],A[1]
+    o=mesh_grid('parcel',A[2],A[3],A[4],mat); at=o.data.attributes.new('flat','FLOAT_VECTOR','POINT'); at.data.foreach_set('vector',np.stack([U,V,U*0],-1).astype(np.float32).ravel())
+    line=lambda st,A: yarnify_fixed(strand_over(st,A,YEND,LCON,NPT),RY,0,(len(_end)+HID)*.21,KW)
+    s=add_hair('strand',line(st,A),wool); add_hair('hitch',hitch_parts(KWS),wool); needle(needle_y(0),xl=.6,xr=21.4)
+    if blur and 0<t<OPEN_T:
+        h=1/120.; s0,s1=open_state(t-h),open_state(t+h); a,b=cloth_state(**s0),cloth_state(**s1); velocity(o,(np.stack(b[2:],-1)-np.stack(a[2:],-1))*2); blur_on(.5)
+        dv=(np.concatenate([p.reshape(-1,3) for p,_,_ in line(s1,b)])-np.concatenate([p.reshape(-1,3) for p,_,_ in line(s0,a)]))*2; m=np.linalg.norm(dv,axis=1); velocity(s,np.where(m[:,None]<4,dv,0))      # (points that jump round the edge do not smear)
+    shoot(name,(CX-FW/2,CX+FW/2,CY-FH/2,CY+FH/2),fw=fw,spp=spp)
+OPEN_FPS=30
+def jobs():
+    L=[('parcel_1236.png',lambda: parcel('parcel_1236.png',1236,20)),('parcel.png',lambda: parcel('parcel.png',FWS,28)),('opened.png',lambda: opening(OPEN_T,'opened.png',FWS,28,blur=False))]
+    for i,k in enumerate(pull_list()): L.append((f'pull_{i:03d}.png',(lambda i=i,k=k: pull(i,k,f'pull_{i:03d}.png',fast=k>=len(F)))))
+    for i in range(1,int(OPEN_T*OPEN_FPS)+1): L.append((f'open_{i:03d}.png',(lambda i=i: opening(i/OPEN_FPS,f'open_{i:03d}.png'))))
+    return L
+if __name__=='__main__':
+    a=sys.argv[1:]
+    if a and a[0]=='test':
+        c=json.loads(a[1])
+        if 'k' in c: pull(0,c['k'],c['name'],fw=c.get('fw',620),spp=c.get('spp',8),th=c.get('th',2),fast=c.get('fast',False))
+        else: opening(c['t'],c['name'],fw=c.get('fw',340),spp=c.get('spp',8),th=c.get('th',2),blur=c.get('blur',True))
+        sys.exit()
+    J=jobs(); print('jobs',len(J),flush=True)
+    for n,f in J:
+        if os.path.exists(OUT+n): continue
+        try: f()
+        except Exception as e: import traceback; print('FAILED',n,e); traceback.print_exc()
