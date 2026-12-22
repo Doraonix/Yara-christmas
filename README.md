@@ -6,7 +6,9 @@
 
 ## 改文案
 
-用能打开大文件的编辑器（VS Code、记事本都行）打开 `dist/Yara.html`，最上面就是文案区，每一句都写了出现在哪里、建议多长。只改引号里的字，保存就生效。
+用 VS Code 或 Windows 记事本打开 `dist/Yara.html`，最上面就是文案区，每一句都写了出现在哪里、建议多长。只改引号里的字，保存就生效。
+
+不要用 Mac 自带的“文本编辑”：它默认把网页当成排版好的文档打开，一保存就会弄坏文件。
 
 ## 目录
 
@@ -62,6 +64,7 @@ node test_drag.js ../../dist/Yara.html out               # 手指把线拖到不
 node test_onefinger.js ../../dist/Yara.html              # 手指从拉线开始一直不抬，直接拖到织毛线
 node test_browsers.js webkit ../../dist/Yara.html out    # 换成 Safari 同源内核或 Firefox（webkit 改成 firefox）再走一遍，驱动要自己装
 node film.js ../../dist/Yara.html out                   # 逐帧录下整个过程，不受机器快慢影响
+node test_broken.js ../../dist/Yara.html out            # 文案区漏了引号或逗号时，会不会有提示
 node test_copy.js ../../dist/Yara.html 原文.txt          # 网页上显示的四句话和原文逐字比对，原文每行一句
 ```
 

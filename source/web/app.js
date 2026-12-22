@@ -1,6 +1,8 @@
 /* 流程：包裹 → 抽线 → 布打开 → 推近 → 一行行织 → 拉远 → 填成树 → 灯暗 */
 (()=>{'use strict';
 const $=i=>document.getElementById(i), stage=$('stage'), cv=$('cv'), M=MANIFEST, now=()=>performance.now()/1000;
+// 改文案时漏了引号或逗号，网页读不出文案：直接说明，不要一片黑。正常打开时不会出现
+if(typeof TEXT==='undefined'||typeof DATES==='undefined'){ const p=document.createElement('p'); p.textContent='文案区里有个引号或逗号写漏了，检查一下文件最上面刚改过的那句'; p.style.cssText='position:absolute;z-index:99;left:10%;right:10%;top:42%;margin:0;text-align:center;line-height:1.8;color:#f0e7d6;font-size:18px'; stage.append(p); return; }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ───────── 素材：每一包拆成若干段 base64，排在网页后面，边解析边解码；用到哪张就只等到哪张 ───────── */
@@ -63,7 +65,7 @@ function fit(el,base,maxH){ const avail=el.clientWidth, ls=[...el.querySelectorA
   let k=1; for(;k>.795;k-=.04){ el.style.fontSize=base*U*k+'px'; if(widest(el)<=avail+.5) break; } if(k<=.795) k=.88;
   for(;k>.4;k-=.04){ el.style.fontSize=base*U*k+'px'; if(el.scrollHeight<=maxH+1) break; } }
 const words={opening:$('w-opening'),row6:$('w-row6'),surprise:$('w-surprise'),ending:$('w-ending'),date:$('w-date')};
-function setWords(){ lines(words.opening,TEXT.opening); lines(words.row6,TEXT.row6); lines(words.surprise,TEXT.surprise); words.ending.textContent=''; for(const t of TEXT.ending){ const p=document.createElement('span'); p.className='p'; lines(p,t); words.ending.append(p); } }
+function setWords(){ lines(words.opening,TEXT.opening); lines(words.row6,TEXT.row6); lines(words.surprise,TEXT.surprise); words.ending.textContent=''; for(const t of [].concat(TEXT.ending)){ const p=document.createElement('span'); p.className='p'; lines(p,t); words.ending.append(p); } }
 /* 全景里那根线的下沿（画面坐标）。揭晓和结尾的字放在它下面，不压在线上 */
 const YARN=[[-1,-3.6],[.5,-5.4],[2.4,-6.5],[5.5,-7.05],[7.9,-6.7],[11.6,-5.95],[14.3,-6.2],[17.1,-7],[19.8,-8],[21.7,-8.8],[22.6,-9.6],[23.5,-10.6],[24.4,-12.1],[25.4,-15.6],[26.2,-24]];
 const yarnLow=(a,b)=>{ const at=x=>{ let i=1; while(i<YARN.length-1&&YARN[i][0]<x) i++; const p=YARN[i-1], q=YARN[i]; return mix(p[1],q[1],clamp((x-p[0])/(q[0]-p[0]),0,1)); }; return Math.min(at(a),at(b),...YARN.filter(p=>p[0]>a&&p[0]<b).map(p=>p[1])); };
