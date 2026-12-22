@@ -31,7 +31,7 @@ def opening(t,name,fw=FWO,spp=10,th=4,blur=True):
     base(th); st=open_state(t); A=cloth_state(**st); wool=mat_wool(transl=.45); mat=mat_linen_uv(); U,V=A[0],A[1]
     o=mesh_grid('parcel',A[2],A[3],A[4],mat); at=o.data.attributes.new('flat','FLOAT_VECTOR','POINT'); at.data.foreach_set('vector',np.stack([U,V,U*0],-1).astype(np.float32).ravel())
     line=lambda st,A: yarnify_fixed(strand_over(st,A,YEND,LCON,NPT),RY,0,(len(_end)+HID)*.21,KW)
-    s=add_hair('strand',line(st,A),wool); add_hair('hitch',hitch_parts(KWS),wool); needle(needle_y(0),xl=.6,xr=21.4)
+    s=add_hair('strand',keep_under(line(st,A),A),wool); add_hair('hitch',hitch_parts(KWS),wool); needle(needle_y(0),xl=.6,xr=21.4)
     if blur and 0<t<OPEN_T:
         h=1/120.; s0,s1=open_state(t-h),open_state(t+h); a,b=cloth_state(**s0),cloth_state(**s1); velocity(o,(np.stack(b[2:],-1)-np.stack(a[2:],-1))*2); blur_on(.5)
         dv=(np.concatenate([p.reshape(-1,3) for p,_,_ in line(s1,b)])-np.concatenate([p.reshape(-1,3) for p,_,_ in line(s0,a)]))*2; m=np.linalg.norm(dv,axis=1); velocity(s,np.where(m[:,None]<4,dv,0))      # (points that jump round the edge do not smear)

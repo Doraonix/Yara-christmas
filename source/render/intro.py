@@ -61,7 +61,28 @@ def cloth_state(top=0.,bot=0.,left=0.,right=0.,tie=1.,nu=455,nv=640):
     for sg,p in ((-1,left),(1,right)): s=(U-KX)*sg-HX; opened=np.where(s>0,opened*(1-(1-sst(.80,1.0,p))*sst(0,3.,s)),opened)
     for sg,h,L,p in ((1,HY1,TOPL,top),(-1,-HY0,BOTL,bot)): s=V*sg-h; opened=np.where(s>0,opened*(1-(1-sst(.80,1.0,p))*sst(0,3.,s)),opened)
     fin=opened*sst(.55,1.,min(1.,(top+bot+left+right)/4))
-    Z=Z+hem*(1-.0*fin)+hf*fin; return U,V,X,Y,np.maximum(Z+GZ,TZ+.02)
+    Z=np.maximum(Z+hem*(1-.0*fin)+hf*fin+GZ,TZ+.02)
+    # --- 6. the folded sides are pressed down by the flaps lying on them; otherwise the hump over the ends of the needle shows through near the edge
+    ny=needle_y(0); low=(V>HY0+.3)&(V<HY1-.3)&(np.abs(U-KX)>HX)&(np.abs(X-KX)>HX-3)&(np.abs(Y-ny)<7)
+    for f in (V<HY0,V>HY1):
+        F=flap_top(X,Y,Z,f&(np.abs(X-KX)>HX-3.5)&(np.abs(Y-ny)<7.5))
+        if F is not None: q=F(X[low],Y[low]); Z[low]=np.where(np.isfinite(q),np.maximum(np.minimum(Z[low],q-.06),TZ+.10),Z[low])
+    return U,V,X,Y,Z
+def flap_top(X,Y,Z,m):
+    """height of the part m of a flap, where it is turned over and lies on the parcel, as a function of x,y (nan outside)"""
+    from scipy.interpolate import LinearNDInterpolator
+    m=m&(np.gradient(Y,axis=1)<0); return LinearNDInterpolator(np.stack([X[m],Y[m]],-1),Z[m]) if m.sum()>50 else None
+def keep_under(parts,A):
+    """stray fibres of the yarn that start underneath the top flap stay underneath"""
+    U,V,X,Y,Z=A; F=flap_top(X,Y,Z,(V>HY1)&(np.abs(X-10)<4)&(np.abs(Y-needle_y(0))<9))
+    if F is None: return parts
+    for p,_,_ in parts:
+        if p.shape[1]>60: continue
+        near=(np.abs(p[...,0]-10)<3.5).all(1)&(p[...,2]>TZ).any(1); i=np.where(near)[0]
+        if not len(i): continue
+        q=p[i]; z=F(q[...,0],q[...,1]); under=np.isfinite(z)&(q[...,2]<z+.03); m=under[:,0]|under[:,-1]
+        if m.any(): r=q[m]; zz=z[m]; r[:,:,2]=np.where(np.isfinite(zz),np.minimum(r[:,:,2],zz-.12),r[:,:,2]); p[i[m]]=r
+    return parts
 def mat_linen_uv():
     m=mat_linen(); t=m.node_tree; tc=[n for n in t.nodes if n.type=='TEX_COORD'][0]; a=t.nodes.new('ShaderNodeAttribute'); a.attribute_name='flat'
     for l in list(t.links):

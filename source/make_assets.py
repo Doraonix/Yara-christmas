@@ -72,18 +72,76 @@ def patch(name,src,clean,q=74,box=None,thr=4.5,grow=3,fade=None):
     if len(ys)==0: return
     t,bm,l,rt=ys.min(),ys.max()+1,xs.min(),xs.max()+1; px=(r[2]-r[0])/a.shape[1]; a=a[t:bm,l:rt]; al=al[t:bm,l:rt]; r=[r[0]+l*px,r[3]-bm*px,r[0]+rt*px,r[3]-t*px]
     save(name,np.where(al[...,None]>0,a,0),al,q=q,aq=80); note(name,r,1)
-def steady(prefix,q=76,tol=2.0):
-    """a run of whole frames. Whatever has not really changed since the frame before is taken over from it, and the whole picture is
-    compressed evenly, so that cloth at rest does not shimmer. All frames are done again when one of them is new"""
-    import subprocess,shutil; names=sorted(n for n in S if n.startswith(prefix) and os.path.exists(OUT+n+'.png') and os.path.getsize(OUT+n+'.png'))
+def cover(m,W,H,T,ap,part=1500):
+    """rectangles (tiles x0,x1,y0,y1) over the marked tiles; two are joined as long as that makes the whole sheet smaller"""
+    R=[]
+    for j,row in enumerate(m):
+        i=0
+        while i<len(row):
+            if not row[i]: i+=1; continue
+            k=i
+            while k<len(row) and row[k]: k+=1
+            R.append((i,k,j,j+1)); i=k
+    c=lambda r:(min(W,r[1]*T)-r[0]*T+2*ap)*(min(H,r[3]*T)-r[2]*T+2*ap)+part; inside=lambda r,u:r[0]>=u[0] and r[1]<=u[1] and r[2]>=u[2] and r[3]<=u[3]
+    while True:
+        best=None
+        for x in range(len(R)):
+            for y in range(x+1,len(R)):
+                a,b=R[x],R[y]; u=(min(a[0],b[0]),max(a[1],b[1]),min(a[2],b[2]),max(a[3],b[3])); g=sum(c(r) for r in R if inside(r,u))-c(u)
+                if g>0 and (best is None or g>best[0]): best=(g,u)
+        if not best: return R
+        R=[r for r in R if not inside(r,best[1])]+[best[1]]
+def skyline(sz,w):
+    """pack boxes into a strip w wide, each at the lowest place it fits"""
+    sky=[(0,0,w)]; pos=[]
+    for bw,bh in sz:
+        best=None
+        for i,(x,_,_) in enumerate(sky):
+            if x+bw>w: break
+            y=max(b for a,b,c in sky[i:] if a<x+bw)
+            if best is None or (y+bh,x)<best: best=(y+bh,x)
+        y,x=best[0]-bh,best[1]; pos.append((x,y)); new=[(x,y+bh,bw)]
+        for a,b,c in sky:
+            if a<x: new.append((a,b,min(c,x-a)))
+            if a+c>x+bw: q=max(a,x+bw); new.append((q,b,a+c-q))
+        sky=sorted(new)
+    return pos,max(b for _,b,_ in sky)
+def sheet(a,m,T,ap=8):
+    """put the changed parts on one sheet as tightly as possible, each with a margin of its real surroundings, so that nothing shows at the joins"""
+    H,W=a.shape[:2]; R0=cover(m,W,H,T,ap); best=None; up=lambda v:-(-v//16)*16
+    for mw in (99,10,5):
+        for mh in (99,16,8,5):                                                                 # large parts are cut up where that packs better
+            R=[]
+            for x0,x1,y0,y1 in R0:
+                nx,ny=-(-(x1-x0)//mw),-(-(y1-y0)//mh); xs=[x0+round((x1-x0)*i/nx) for i in range(nx+1)]; ys=[y0+round((y1-y0)*i/ny) for i in range(ny+1)]
+                R+=[(xs[i]*T,min(W,xs[i+1]*T),ys[j]*T,min(H,ys[j+1]*T)) for j in range(ny) for i in range(nx)]
+            sz=[(up(r[1]-r[0]+2*ap),up(r[3]-r[2]+2*ap)) for r in R]
+            for key in (lambda s:(-s[1],-s[0]),lambda s:(-s[0],-s[1]),lambda s:-s[0]*s[1]):
+                o=sorted(range(len(R)),key=lambda i:key(sz[i])); lo=max(s[0] for s in sz)
+                for w in range(lo,max(lo,2048)+1,16):
+                    p,h=skyline([sz[i] for i in o],w)
+                    if h<=2688 and (best is None or w*h+2500*len(R)<best[0]): best=(w*h+2500*len(R),w,h,[(R[i],sz[i],p[n]) for n,i in enumerate(o)])
+    _,w,h,L=best; s=np.full((h,w,3),a.mean((0,1)),np.float32); parts=[]
+    for (x0,x1,y0,y1),(bw,bh),(px,py) in L:
+        X,Y=max(0,x0-ap),max(0,y0-ap); p=a[Y:y1+ap,X:x1+ap]; l,t=ap-(x0-X),ap-(y0-Y); s[py:py+bh,px:px+bw]=np.pad(p,((t,bh-t-p.shape[0]),(l,bw-l-p.shape[1]),(0,0)),mode='edge'); parts.append([px+ap,py+ap,x0,y0,x1-x0,y1-y0])
+    return s,parts
+def cweb(path,rgb,q,opt='-m 6'):
+    import subprocess; tmp=OUT+'_tmp.png'; Image.fromarray((np.clip(rgb,0,1)*255+.5).astype(np.uint8)).save(tmp,compress_level=1); subprocess.run(['cwebp','-quiet',*opt.split(),'-q',str(q),tmp,'-o',path],check=True); os.remove(tmp)
+def deltas(prefix,q=85,q0=90,tol=1.6,T=64):
+    """a run of whole frames, kept as what changes. The page holds one large picture and pastes into it, so cloth that lies still stays exactly
+    as it is (compressing every frame on its own makes it shimmer), and a phone has less than half to decode. In meta: b = parts
+    [place in the sheet x,y, place in the picture x,y, size w,h], s = size of the sheet. All frames are done again when one of them is new"""
+    from scipy.ndimage import uniform_filter
+    names=sorted(n for n in S if n.startswith(prefix) and os.path.exists(OUT+n+'.png') and os.path.getsize(OUT+n+'.png'))
     if not any(fresh(n,n) for n in names): return
-    prev=None; tmp=OUT+'_steady.png'
+    src=None
     for n in names:
-        a=grade(load(n)[0]); a=a if prev is None else np.where((np.abs(a-prev).max(2)*255<tol)[...,None],prev,a); prev=a; im=Image.fromarray((a*255+.5).astype(np.uint8))
-        if shutil.which('cwebp'): im.save(tmp,compress_level=1); subprocess.run(['cwebp','-quiet','-m','6','-q',str(q),'-segments','1','-sns','0',tmp,'-o',DST+n+'.webp'],check=True)
-        else: im.save(DST+n+'.webp',quality=q,method=6)
-        note(n,S[n])
-    if os.path.exists(tmp): os.remove(tmp)
+        a=grade(load(n)[0]); H,W=a.shape[:2]
+        if src is None: src=a.copy(); cweb(DST+n+'.webp',a,q0); note(n,S[n]); meta[n]['s']=[W,H]; continue
+        d=uniform_filter(np.abs(a-src).max(2)*255,9); ny,nx=-(-H//T),-(-W//T); m=np.pad(d,((0,ny*T-H),(0,nx*T-W))).reshape(ny,T,nx,T).max((1,3))>tol
+        if not m.any(): m[0,0]=True
+        s,parts=sheet(a,m,T); cweb(DST+n+'.webp',s,q); note(n,S[n]); meta[n].update(b=parts,s=[s.shape[1],s.shape[0]])
+        for _,_,x,y,w,h in parts: src[y:y+h,x:x+w]=a[y:y+h,x:x+w]
 _pl={}
 def plate(clean,r,a):
     """the matching part of the clean plate. The renderer may round a crop by one pixel, so find the exact place by comparing the background"""
@@ -114,7 +172,7 @@ def main():
     # opening
     plain('parcel',q=92,m=1); plain('opened',q=90,m=1)      # 停留最久的几张压得轻一些
     for f in sorted(glob.glob(OUT+'pull_*.png')): n=os.path.splitext(os.path.basename(f))[0]; patch(n,n,'parcel_1236',q=72)
-    steady('open_')
+    deltas('open_')
     # reveal and ending
     patch('tree','tree_day','base_day',q=92,thr=7,grow=2); plain('base_day',q=92,m=1); plain('night',q=92,m=1)
     json.dump(meta,open(META,'w'),indent=0,sort_keys=True)

@@ -16,7 +16,7 @@
 | --- | --- |
 | `dist/` | 成品 |
 | `source/web/` | 网页源码：`config.js` 文案，`app.js` 流程和手势，`knit.js` 织毛线的画面，`gl.js` 画面合成，`sound.js` 声音 |
-| `source/web/assets/` | 压缩好的图片，`meta.json` 记录每张图在画面里的位置 |
+| `source/web/assets/` | 压缩好的图片，`meta.json` 记录每张图在画面里的位置。布打开的那 71 张（`open_*`）只有第一张是整幅，后面每张是把变了的几块拼在一起，单独看会觉得零碎 |
 | `source/render/` | Blender（Cycles）场景、毛线几何、抽线模拟和渲染队列 |
 | `source/sound/` | 合成背景音乐的脚本 |
 | `source/fonts/` | 从朱雀仿宋里取出来的字 |
@@ -62,7 +62,7 @@ cd source/web
 node test_flow.js ../../dist/Yara.html out               # 从头到尾走一遍，再重看一遍
 node test_knit.js ../../dist/Yara.html out               # 滑动、回滑、甩动、点击
 node test_hold.js ../../dist/Yara.html                   # 第 6 行停多久、那句话显示多久
-node test_rare.js ../../dist/Yara.html out               # 不支持 WebGL2、显卡中断、个别图片解码失败
+node test_rare.js ../../dist/Yara.html out               # 不支持 WebGL2、显卡中断（织毛线时、布打开时）、个别图片解码失败
 node test_sound.js ../../dist/Yara.html out              # 录下整个过程的声音，量每一段的响度
 node test_speed.js ../../dist/Yara.html 4                # 处理器放慢到四分之一时的每帧耗时
 node test_screens.js ../../dist/Yara.html out            # 七种屏幕、加长文案
