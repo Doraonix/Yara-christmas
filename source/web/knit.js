@@ -53,7 +53,7 @@ function needles(G,s,sway,strand,lay,ly,sm){
   const {j,dir,q,f}=s, yB=PY(j+1), yA=PY(j), cut=s.cut, x=mix(s.x,cut,.5), w=Math.sin(q*Math.PI*2)*(1-sm), dip=mix(Math.sin(q*Math.PI),.6,sm), b0=tone(j), b1=tone(j+1);
   // 针穿在线圈里：朝左的针尖右边是第一个线圈，朝右的针尖左边是最后一个线圈；针尖伸到那个线圈正后方才淡出，线圈用遮罩挡在前面
   const tip=(nm,at,rot,b,r,O={})=>{ const L=nm==='l', mk=MK(r), on=!!G.tex[mk], n=L?Math.ceil(cut-.64):Math.floor(cut-.64), c=n+.64, e=on?(L?c+.17:c-.17):(L?cut+.40:cut-.10), w=on?.34:.12;
-    if(O.under!=null) return G.draw('tip_'+nm,{sprite:1,at,rot,c:b.map((v,i)=>v*SHADE[i]),a:.92,m:[cut,dir,.07,0],clip:[-99,O.under-.85,99,99],f:[0,0,.35,0]});   // 上面那根针的影子也落在下面这根针身上，一直接到针尖
+    if(O.under!=null) return G.draw('tip_'+nm,{mul:SHADE,at,rot,a:.95,m:[cut,dir,.07,0],clip:[-99,O.under-.85,99,99],f:[0,0,.35,0]});   // 上面那根针的影子也落在下面这根针身上，一直接到针尖
     G.draw('tip_'+nm,{sprite:1,at,rot,c:b,clip:L?[-99,-99,e,99]:[e,-99,99,99],f:L?[0,w,0,0]:[w,0,0,0],k:on?{tex:mk,cut,side:L?-1:1}:null,shade:L?null:[c,PY(r),ss(c-.3,c+.3,cut),ss(c+.7,c+1.3,cut)]});
     // 分界线旁边那个线圈露在外面的半边和绒毛，补在针的前面，不然边上像被刀切过。线圈在右边时只有正好织到它的那一下才需要补
     const u=cut-Math.floor(cut), q=L?ss(.15,.40,u)*(1-ss(.62,.95,u)):1; if(on&&q>0) G.draw(r>j?S2(j+1):S2(j),{a:q,clip:[cut-.30,PY(r)-(r>j?.43:.57),cut+.30,PY(r)+.57],f:[L?.18:.12,L?.12:.24,r>j?.05:.12,.08],k:{tex:mk,only:1,y:PY(r),band:L?0:1}}); };

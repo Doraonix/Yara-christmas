@@ -34,7 +34,7 @@ void main(){
   if(uG.w>0.){ float x=vP.x-warp(vP), v=abs(2.*fract(x)-1.); float yy=vP.y+4.46e-4*(vP.y-6.3)*(vP.y-6.3); vec2 q=vec2(x,(yy-uG.x-.32*v)/uG.y); vec2 id=floor(q); float r=h12(id*7.31+2.7); float k=clamp((uG.z-id.y*uG.w-r*uG.w*1.6-(q.y-id.y)*1.5)/.7,0.,1.); a*=k*k*(3.-2.*k); gl=k*(1.-k)*.5; }   // 一针一针填上，前沿顺着针脚的 V 形往上走
   if(a<=.002) discard;
   vec4 c=texture(uT,uv,uB); c.rgb*=uC.rgb*(1.+gl); if(uS.z>0.) c.rgb*=mix(vec3(1.),vec3(.40,.33,.20),max(loopS(uS.x)*uS.z,loopS(uS.x+1.)*uS.w));
-  if(uOp<0.){ o=vec4(mix(vec3(1.),uC.rgb,c.a*a),1.); return; }   // 影子：按颜色压暗底下的东西
+  if(uOp<0.){ o=vec4(pow(uC.rgb,vec3(c.a*a)),1.); return; }   // 影子：按颜色压暗底下的东西。用乘方，两块影子交界处正好接成一整块
   o=vec4(lit(c.rgb)+dith()*uOp,c.a)*a;
 }`;
 /* 抽线的画面：毛线只占一小部分，所以每一帧拆成 64 像素的小块存。这里把相邻两帧用到的小块一次画完，按比例混成一层 */

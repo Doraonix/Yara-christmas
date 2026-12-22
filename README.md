@@ -18,7 +18,7 @@
 | --- | --- |
 | `dist/` | 成品 |
 | `source/web/` | 网页源码：`config.js` 文案，`app.js` 流程和手势，`text.js` 排字（颜文字、表情、折行和分组），`knit.js` 织毛线的画面，`gl.js` 画面合成，`sound.js` 声音 |
-| `source/web/assets/` | 压缩好的图片，`meta.json` 记录每张图在画面里的位置。布打开的那 71 张（`open_*`）只有第一张是整幅，后面每张是把变了的几块拼在一起，单独看会觉得零碎 |
+| `source/web/assets/` | 压缩好的图片，`meta.json` 记录每张图在画面里的位置。布打开的那 71 张（`open_*`）只有第一张是整幅，后面每张是把变了的几块拼在一起；抽线的那些（`pull_*`）只存有毛线的小方块。单独看都会觉得零碎 |
 | `source/render/` | Blender（Cycles）场景、毛线几何、抽线模拟和渲染队列 |
 | `source/sound/` | 合成背景音乐的脚本 |
 | `source/web/emoji/` | 三个较新的表情，旧系统没有这几个字时才用 |
@@ -39,7 +39,8 @@ cd source && python build.py        # 生成 dist/Yara.html，需要 numpy、fon
 uv venv -p 3.13 bvenv && uv pip install -p bvenv "bpy==5.2.6" numpy scipy pillow fonttools brotli
 cd source/render && python linen.py                      # 亚麻布纹理
 python render_knit.py && python render_mask.py           # 四十行织片，和线圈的遮罩
-YARA_PY=$(which python) ./queue_intro.sh                 # 桌面、开场、揭晓和结尾；连同上一步，四核机器上大约五小时
+python render_dash.py                                     # 棒针木纹上小孔的位置（一分钟），打包时用来把针面修匀
+YARA_PY=$(which python) ./queue_intro.sh                 # 桌面、开场、揭晓和结尾；连同前面几步，四核机器上大约六小时
 cd .. && python make_assets.py && python build.py          # make_assets.py 需要 cwebp（apt install webp）
 ```
 
@@ -78,6 +79,9 @@ node test_ending.js 旧版.html ../../dist/Yara.html out   # 惊喜和结尾与�
 node test_rare.js ../../dist/Yara.html out               # 不支持 WebGL2、显卡中断（织毛线时、看字时、布打开时）、个别图片解码失败、旧系统缺新表情
 node test_sound.js ../../dist/Yara.html out              # 录下整个过程的声音，量每一段的响度
 node test_speed.js ../../dist/Yara.html 4                # 处理器放慢到四分之一时的每帧耗时
+node test_pace.js ../../dist/Yara.html                   # 手机跟不上时，快速滑动中会少画一些像素、停下来恢复：该开时开，没用时关，停下来的画面一模一样
+node test_joints.js ../../dist/Yara.html out             # 每一行交接的瞬间画面有没有跳（截图后自己比）
+node test_stitches.js ../../dist/Yara.html 13 330 out.json   # 一行从头织到尾，每一小步的变化是不是平滑
 node test_screens.js ../../dist/Yara.html out            # 七种屏幕、加长文案
 node test_first.js ../../dist/Yara.html out              # 第一屏在三种屏幕上的样子，多久能看见
 node test_drag.js ../../dist/Yara.html out               # 手指把线拖到不同位置停住

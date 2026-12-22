@@ -157,7 +157,8 @@ const Push={ // 推近到织针
   draw(){ const k=ease5(clamp((S.t-.15)/2.5,0,1)), a=wideCam('bow'), b=closeCam(0); G.cam=lerpCam(a,b,k); G.light=lightMix(NOL,CLOSE,k); G.begin(); if(S.end&&S.old&&S.in<1) G.draw(S.end); G.draw('opened',{a:S.end&&S.old?ss(0,1,S.in):1}); const q=1-ss(13.5,21,G.cam.w); if(q>0) drawClose(q); }
 };
 /* 换成近景高清图：先把线和线圈叠上去，再在它们底下换布和针，这样中途不会发灰 */
-function drawClose(q){ const top=ss(0,.35,q), under=ss(.30,1,q), y0=-1.6, y1=2.42; if(under>0){ for(const n of ['linen_a','linen_b']){ G.draw(n,{a:under,clip:[4.2,y1-.45,15.8,99],f:[0,0,.45,0]}); G.draw(n,{a:under,clip:[4.2,-99,15.8,y0+.3],f:[0,0,0,.3]}); } G.draw('strip_00b',{a:under,f:[.5,.5,.3,.45]}); } drawHang(G,{a:top,sh:under,tug:0}); G.draw('hitch',{sprite:1,a:top}); }
+function drawClose(q){ const top=ss(0,.35,q), under=ss(.30,1,q), y0=-1.6, y1=2.42; if(under>0){ for(const n of ['linen_a','linen_b']){ G.draw(n,{a:under,clip:[4.2,y1-.45,15.8,99],f:[0,0,.45,0]}); G.draw(n,{a:under,clip:[4.2,-99,15.8,y0+.3],f:[0,0,0,.3]}); } G.draw('strip_00b',{a:under,f:[.5,.5,.3,.45]}); const z=ss(.7,1,q); if(z>0) G.draw('strip_00b',{a:z}); }   // 最后和织毛线的第一帧完全一样，接过去看不出来
+  drawHang(G,{a:top,sh:under,tug:0}); G.draw('hitch',{sprite:1,a:top}); }
 
 const PXROW=()=>clamp(H*.098,66,104);               // 滑多少像素织一行
 const Knit={

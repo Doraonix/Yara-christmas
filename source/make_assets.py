@@ -104,7 +104,7 @@ def tiled(name,clean,q=74,thr=4.5,grow=3,T=64,ap=2,cols=16):
     A=onto(a,r,R,(H,W)); L=onto(al,r,R,(H,W)); gw,gh=-(-W//T),-(-H//T); P=lambda v: np.pad(v,((ap,gh*T-H+ap),(ap,gw*T-W+ap))+((0,0),)*(v.ndim-2),mode='edge'); A,L=P(A),P(L)
     g=[j*gw+i for j in range(gh) for i in range(gw) if L[j*T:(j+1)*T+2*ap,i*T:(i+1)*T+2*ap].max()>0]; c=T+2*ap; w=min(cols,len(g)); h=-(-len(g)//cols); s=np.zeros((h*c,w*c,3),np.float32); sa=np.zeros((h*c,w*c),np.float32)
     for n,t in enumerate(g): y,x=n//cols*c,n%cols*c; j,i=t//gw*T,t%gw*T; s[y:y+c,x:x+c]=A[j:j+c,i:i+c]; sa[y:y+c,x:x+c]=L[j:j+c,i:i+c]
-    save(name,s,sa,q=q,aq=80); note(name,R,1); meta[name].update(g=g,s=[w*c,h*c])
+    save(name,s,sa,q=q,aq=40); note(name,R,1); meta[name].update(g=g,s=[w*c,h*c])                  # aq: the soft edge lies where yarn and plate are alike, ten steps are plenty
 def cover(m,W,H,T,ap,part=1500):
     """rectangles (tiles x0,x1,y0,y1) over the marked tiles; two are joined as long as that makes the whole sheet smaller"""
     R=[]

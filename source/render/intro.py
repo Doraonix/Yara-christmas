@@ -63,7 +63,7 @@ def cloth_state(top=0.,bot=0.,left=0.,right=0.,tie=1.,nu=455,nv=640):
     # swell up at the very end). A side that still lies on top follows what is under it
     hf=hz(U.ravel(),V.ravel()).reshape(U.shape)-GZ; begun=float(sst(0,.25,max(top,bot))); fin=side_laid*end_laid*begun
     if begun>0: Z=Z+(hz(X.ravel(),Y.ravel()).reshape(U.shape)-GZ)*sst(HX+1.,HX+.1,np.abs(X-KX))*(np.abs(U-KX)>HX)*(1-side_laid)*end_laid*begun
-    Z=np.maximum(Z+hem*(1-.0*fin)+hf*fin+GZ,TZ+.02)
+    on_top=(np.abs(U-KX)>HX)*(1-side_laid); Z=np.maximum(Z+hem+hf*fin+GZ,TZ+.02+.035*on_top)                                  # (two layers pressed flat on the table must not coincide: that shows as a black slit)
     # --- 6. the folded sides are pressed down by the flaps lying on them; otherwise the hump over the ends of the needle shows through near the edge
     ny=needle_y(0); low=(V>HY0+.3)&(V<HY1-.3)&(np.abs(U-KX)>HX)&(np.abs(X-KX)>HX-3)&(np.abs(Y-ny)<7)
     for f in (V<HY0,V>HY1):
