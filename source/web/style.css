@@ -1,7 +1,10 @@
+/* 说明自己就是深色页面，免得手机的“强制深色模式”再改一遍颜色；也不跟着系统放大字号 */
+:root{color-scheme:dark}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#0a100d;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-body{display:flex;align-items:center;justify-content:center;background:radial-gradient(120% 90% at 50% 38%,#15201b 0,#0a100d 62%)}
-#stage{position:relative;width:100%;height:100%;overflow:hidden;background:#0b0705;cursor:grab;--u:1px}
+html,body{margin:0;height:100%;background:#0a0a09;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{display:flex;align-items:center;justify-content:center;background:radial-gradient(120% 90% at 50% 38%,#151412 0,#0a0a09 62%)}
+#stage{position:relative;width:100%;height:100%;overflow:hidden;background:#0b0705;cursor:grab;--u:1px;box-shadow:0 0 calc(80*var(--u)) #000}
 #stage.held{cursor:grabbing}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
 #dark{position:absolute;inset:0;background:#0b0705;transition:opacity 1.6s ease;pointer-events:none}

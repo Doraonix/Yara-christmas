@@ -156,29 +156,33 @@ const drawPiece=a=>{ if(a>0) drawFull(G,{f:[.3,.3,.4,.5],top:.5,a}); };   // 近
 function treeFill(p){ if(p<=0) return; G.warp=[K.W0,K.W1,99,0]; if(p>=1.15) G.draw('tree',{}); else G.draw('tree',{g:[4.42,.72,p*32,1]}); }
 const Night={
   enter(){ S={t:0,n:0}; hush('surprise'); Sound.night(); },
-  update(dt){ S.t+=dt; const at=[3.6,6.6,10.0]; const ps=words.ending.querySelectorAll('.p'); for(let i=0;i<ps.length;i++) if(S.t>(at[i]!=null?at[i]:10+3*(i-2))) ps[i].classList.add('on'); const end=ps.length>3?10+3*(ps.length-3):10; if(S.t>end+4.5&&!S.bye) $('again').classList.add('on'); for(let i=0;i<FULLN;i++) drop('full_'+i); if(S.t>6.2) drop('base_day','tree'); if(S.t>40) S.still=true; },
+  update(dt){ S.t+=dt; const at=[3.6,6.6,10.0]; const ps=words.ending.querySelectorAll('.p'); for(let i=0;i<ps.length;i++) if(S.t>(at[i]!=null?at[i]:10+3*(i-2))) ps[i].classList.add('on'); const end=ps.length>3?10+3*(ps.length-3):10; if(S.t>end+4.5&&!S.bye) $('again').classList.add('on'); for(let i=0;i<FULLN;i++) drop('full_'+i); if(S.t>6.2) drop('base_day','tree'); if(S.t>40) S.still=true; setTimeout(()=>{ if(scene===Night&&S.still) awake(false); },30000); },
   draw(){ G.cam=wideCam('knit'); G.cam.w*=1-.012*ss(0,30,S.t); G.light=NOL.slice(); G.begin(); if(S.t<6.2){ G.draw('base_day'); treeFill(2); } const p=clamp(S.t/5.6,0,1); G.draw('night',{a:1,n:p<1?[11,16,p*p*(3-2*p),.0032]:[0,0,0,0]}); }
 };
 
 function go(n){ const prev=S; if(scene&&scene.leave) scene.leave(); scene=n; n.enter(prev); document.documentElement.dataset.scene=Object.keys(ALL).find(k=>ALL[k]===n); }
 const ALL={Bow,Open,Push,Knit,Reveal,Night};
 
+/* 看的时候不让手机自己熄屏；结尾放完半分钟后再放开 */
+let wl=null, wlOn=false; async function awake(on){ wlOn=on; try{ if(on){ if(wl||!navigator.wakeLock||document.hidden) return; wl=1; const l=await navigator.wakeLock.request('screen'); wl=l; l.addEventListener('release',()=>{ if(wl===l) wl=null; }); if(!wlOn) l.release(); } else if(wl&&wl.release) wl.release(); }catch(e){ wl=null; } }
+const touched=()=>{ Sound.start(); awake(true); };
+
 /* ───────── 手势 ───────── */
-function onDown(x,y){ Sound.start(); P.down=true; P.x=P.x0=x; P.y=P.y0=y; P.t0=now(); P.moved=0; stage.classList.add('held'); if(scene&&scene.down) scene.down(); }
+function onDown(x,y){ touched(); P.down=true; P.x=P.x0=x; P.y=P.y0=y; P.t0=now(); P.moved=0; stage.classList.add('held'); if(scene&&scene.down) scene.down(); }
 function onMove(x,y){ if(!P.down) return; const dx=x-P.x, dy=y-P.y; P.x=x; P.y=y; P.moved=Math.max(P.moved*.0+Math.hypot(x-P.x0,y-P.y0),0); if(scene&&scene.move) scene.move(dx,dy); }
-function onUp(){ Sound.start(); if(!P.down) return; P.down=false; stage.classList.remove('held'); const tap=Math.hypot(P.x-P.x0,P.y-P.y0)<9&&now()-P.t0<.45; if(scene&&scene.up) scene.up(tap); }
+function onUp(){ touched(); if(!P.down) return; P.down=false; stage.classList.remove('held'); const tap=Math.hypot(P.x-P.x0,P.y-P.y0)<9&&now()-P.t0<.45; if(scene&&scene.up) scene.up(tap); }
 function bind(){
   const loc=e=>[e.clientX,e.clientY]; let id=null;
   if(self.PointerEvent){ stage.addEventListener('pointerdown',e=>{ if(id!=null||e.button>0) return; id=e.pointerId; try{ stage.setPointerCapture(id); }catch(_){} onDown(...loc(e)); }); stage.addEventListener('pointermove',e=>{ if(e.pointerId===id) onMove(...loc(e)); }); for(const n of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(n,e=>{ if(e.pointerId===id){ id=null; onUp(); } }); }
   else { stage.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; onDown(t.clientX,t.clientY); }); stage.addEventListener('touchmove',e=>{ const t=e.changedTouches[0]; onMove(t.clientX,t.clientY); }); for(const n of ['touchend','touchcancel']) stage.addEventListener(n,onUp); }
   document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false}); document.addEventListener('gesturestart',e=>e.preventDefault()); document.addEventListener('contextmenu',e=>e.preventDefault());
-  addEventListener('wheel',e=>{ e.preventDefault(); Sound.start(); const d=clamp(e.deltaY*(e.deltaMode?30:1),-140,140); if(scene===Bow) Bow.go(); else if(scene&&scene.wheel) scene.wheel(d); },{passive:false});
-  addEventListener('keydown',e=>{ const k=e.key; if([' ','Enter','ArrowDown','ArrowUp','PageDown','PageUp'].includes(k)){ e.preventDefault(); Sound.start(); const f=k==='ArrowUp'||k==='PageUp'?-1:1; if(scene===Bow) Bow.go(); else if(scene===Knit) Knit.step(f); else if(scene&&scene.up) scene.up(true); } });
+  addEventListener('wheel',e=>{ e.preventDefault(); touched(); const d=clamp(e.deltaY*(e.deltaMode?30:1),-140,140); if(scene===Bow) Bow.go(); else if(scene&&scene.wheel) scene.wheel(d); },{passive:false});
+  addEventListener('keydown',e=>{ const k=e.key; if([' ','Enter','ArrowDown','ArrowUp','PageDown','PageUp'].includes(k)){ e.preventDefault(); touched(); const f=k==='ArrowUp'||k==='PageUp'?-1:1; if(scene===Bow) Bow.go(); else if(scene===Knit) Knit.step(f); else if(scene&&scene.up) scene.up(true); } });
   for(const b of [$('mute'),$('again')]) for(const n of ['pointerdown','touchstart']) b.addEventListener(n,e=>e.stopPropagation());
-  $('mute').addEventListener('click',()=>{ Sound.start(); $('mute').classList.toggle('off',Sound.toggle()); });
+  $('mute').addEventListener('click',()=>{ touched(); $('mute').classList.toggle('off',Sound.toggle()); });
   $('again').addEventListener('click',again);
   addEventListener('resize',size); addEventListener('orientationchange',()=>setTimeout(size,250));
-  document.addEventListener('visibilitychange',()=>{ Sound.away(document.hidden); if(!document.hidden) wake(); }); addEventListener('pageshow',wake);
+  document.addEventListener('visibilitychange',()=>{ Sound.away(document.hidden); if(!document.hidden){ wake(); if(wlOn) awake(true); } }); addEventListener('pageshow',wake);
 }
 /* 从头再来一遍 */
 async function again(){ if(S.bye) return; S.bye=1; S.still=false; $('again').classList.remove('on'); $('dark').style.opacity=1; Sound.again(); await sleep(1500); for(const p of words.ending.querySelectorAll('.p')) p.classList.remove('on'); $('shade').style.opacity=0; for(const n of Object.keys(G.tex)) G.free(n); Open.r=null; await first(); }
