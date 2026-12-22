@@ -13,7 +13,7 @@ float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); retur
 float lum(){ float v=1.-uL.x*smoothstep(uL.y,-.05,vS.y); v*=1.-uL.z*smoothstep(uL.w,1.05,vS.y); vec2 d=(vS-uL2.xy)*vec2(1.,1.25); return v*mix(1.,mix(.0,1.,exp(-dot(d,d)*uL2.w)),uL2.z); }
 vec3 lit(vec3 c){ return c*lum(); }`;
 const FS_TEX=HEAD+LIGHT+`
-in vec2 vP; out vec4 o; uniform sampler2D uT; uniform vec4 uR,uUV,uF,uM; uniform vec4 uC; uniform vec4 uW; uniform float uB,uOp;
+in vec2 vP; out vec4 o; uniform sampler2D uT; uniform vec4 uR,uUV,uF,uM; uniform vec4 uC; uniform vec4 uW,uN,uG; uniform vec3 uS; uniform float uB,uOp;
 /* 手织的轻微歪斜：分界线沿着这一列针脚的真实位置走 */
 float warp(vec2 p){ return .10*sin(p.y*.21+uW.x)+.06*sin(p.y*.47+uW.y+p.x*.13); }
 void main(){
@@ -24,17 +24,25 @@ void main(){
   if(uF.z>0.) a*=smoothstep(uR.y,uR.y+uF.z,vP.y);
   if(uF.w>0.) a*=1.-smoothstep(uR.w-uF.w,uR.w,vP.y);
   if(uM.y!=0.){ float x=vP.x-warp(vP)*(1.-clamp((vP.y-uW.z)/1.,0.,1.)); float m=smoothstep(-uM.z,uM.z,(uM.x-x)*uM.y); a*=uM.w>.5?step(.0005,m):m; }
+  if(uN.w>0.){ vec2 d=vP-uN.xy; a*=smoothstep(0.,1.,uN.z*(1.+.75)-.75*exp(-dot(d,d)*uN.w)); }          // 从四周往中间变
+  float gl=0.;
+  if(uG.w>0.){ vec2 q=vec2(vP.x-warp(vP),(vP.y-uG.x)/uG.y); vec2 id=floor(q); float r=h12(id*7.31+2.7); float k=clamp((uG.z-id.y*uG.w-r*uG.w*1.6-length(q-id-.5)*.10)/.16,0.,1.); a*=k; gl=k*(1.-k)*1.1; }   // 一针一针填上
   if(a<=.002) discard;
-  vec4 c=texture(uT,uv,uB); c.rgb*=uC.rgb;
+  vec4 c=texture(uT,uv,uB); c.rgb*=uC.rgb*(1.+gl); if(uS.z>0.) c.rgb*=1.-uS.z*(1.-smoothstep(0.,1.,(vP.x-uS.x)/(uS.y-uS.x)));
   o=vec4(lit(c.rgb+(h12(gl_FragCoord.xy)-.5)/255.*uOp),c.a)*a;
 }`;
+/* 两帧之间平滑过渡：两张带透明的小图按比例混成一层 */
+const FS_PAIR=HEAD+LIGHT+`
+in vec2 vP; out vec4 o; uniform sampler2D uT,uT2; uniform vec4 uA,uA2; uniform vec2 uK;
+vec4 g(sampler2D t,vec4 r){ vec2 u=(vP-r.xy)/(r.zw-r.xy); u.y=1.-u.y; vec2 e=step(vec2(0.),u)*step(u,vec2(1.)); return texture(t,u)*e.x*e.y; }
+void main(){ vec4 c=g(uT,uA)*uK.x+g(uT2,uA2)*uK.y; o=vec4(lit(c.rgb),c.a); }`;
 /* 毛线带：沿曲线铺一段真实渲染的毛线（自带绒毛和影子） */
 const VS_RIB=HEAD+`
 layout(location=0) in vec4 a; uniform vec4 uCam; out vec2 vT; out vec2 vS; out vec2 vP;
 void main(){ vT=a.zw; vP=a.xy; vec2 c=(a.xy-uCam.xy)*uCam.zw; vS=c*.5+.5; gl_Position=vec4(c,0.,1.); }`;
 const FS_RIB=HEAD+LIGHT+`
-in vec2 vT; in vec2 vP; out vec4 o; uniform sampler2D uT; uniform vec4 uC; uniform vec4 uM;
-void main(){ vec4 c=texture(uT,vT); float a=uC.a; if(uM.y!=0.) a*=smoothstep(-uM.z,uM.z,(uM.x-vP.x)*uM.y); 
+in vec2 vT; in vec2 vP; out vec4 o; uniform sampler2D uT; uniform vec4 uC; uniform vec4 uE;
+void main(){ vec4 c=texture(uT,vT); float a=uC.a; if(uE.y>0.) a*=smoothstep(uE.x,uE.x+uE.y,vT.x); if(uE.w>0.) a*=1.-smoothstep(uE.z-uE.w,uE.z,vT.x);
   o=vec4(lit(c.rgb*uC.rgb),c.a)*a; }`;
 class GL{
   constructor(cv){
@@ -43,12 +51,16 @@ class GL{
   }
   init(){ const g=this.g;
     this.max=g.getParameter(g.MAX_TEXTURE_SIZE);
-    this.pt=this.prog(VS,FS_TEX); this.pr=this.prog(VS_RIB,FS_RIB);
+    this.pt=this.prog(VS,FS_TEX); this.pr=this.prog(VS_RIB,FS_RIB); this.pp=this.prog(VS,FS_PAIR);
     this.q=g.createVertexArray(); g.bindVertexArray(this.q); const b=g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER,b); g.bufferData(g.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
     this.rv=g.createVertexArray(); g.bindVertexArray(this.rv); this.rb=g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER,this.rb); g.bufferData(g.ARRAY_BUFFER,4*4*2*400,g.DYNAMIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0,4,g.FLOAT,false,0,0);
-    g.enable(g.BLEND); g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA); g.disable(g.DEPTH_TEST); g.pixelStorei(g.UNPACK_ALIGNMENT,1); }
+    this.soft(); g.enable(g.BLEND); g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA); g.disable(g.DEPTH_TEST); g.pixelStorei(g.UNPACK_ALIGNMENT,1); }
   prog(v,f){ const g=this.g,p=g.createProgram(); for(const [t,s] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){ const h=g.createShader(t); g.shaderSource(h,s); g.compileShader(h); if(!g.getShaderParameter(h,g.COMPILE_STATUS)&&!g.isContextLost()) throw new Error(g.getShaderInfoLog(h)); g.attachShader(p,h); }
     g.linkProgram(p); if(!g.getProgramParameter(p,g.LINK_STATUS)&&!g.isContextLost()) throw new Error(g.getProgramInfoLog(p)); const u={}; const n=g.getProgramParameter(p,g.ACTIVE_UNIFORMS)||0; for(let i=0;i<n;i++){ const a=g.getActiveUniform(p,i); u[a.name]=g.getUniformLocation(p,a.name); } return {p,u}; }
+  /* 软影子的横截面 */
+  soft(){ const g=this.g,n=64,d=new Uint8Array(n*4); for(let i=0;i<n;i++){ const x=Math.abs((i+.5)/n*2-1), k=x<.52?1:Math.max(0,1-(x-.52)/.48); d[i*4+3]=Math.round(255*k*k*(3-2*k)); } const t=g.createTexture(); g.bindTexture(g.TEXTURE_2D,t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false); g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,1,n,0,g.RGBA,g.UNSIGNED_BYTE,d); for(const [k,v] of [[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE],[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR]]) g.texParameteri(g.TEXTURE_2D,k,v); this.shadowTex={t,rect:[0,0,1,1],w:1,h:n}; }
+  /* 线的影子：lift 是线离底下多高，灯在左上方，所以影子总往右下偏；ea/eb 是两头淡出的长度 */
+  shadow(pts,lift,o={}){ const q=pts.map((p,i)=>{ const h=typeof lift==='function'?lift(i/(pts.length-1),p):lift; return [p[0]+.95*h,p[1]-h]; }); let L=0; for(let i=1;i<q.length;i++) L+=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]); const w=o.w||.46; this.tex.__soft=this.shadowTex; this.ribbon('__soft',q,{wa:w,wb:w,c:.5,flat:1,a:o.a==null?.7:o.a,e:[0,o.ea||0,L,o.eb||0]}); delete this.tex.__soft; }
   /* rect = 这张图在画面坐标里的位置 [x0,y0,x1,y1] */
   upload(name,img,rect,{mip=false,alpha=false}={}){ const g=this.g; let t=this.tex[name]; if(!t) t=this.tex[name]={t:g.createTexture()}; t.rect=rect; t.w=img.width; t.h=img.height;
     g.bindTexture(g.TEXTURE_2D,t.t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,!(self.ImageBitmap&&img instanceof ImageBitmap)&&alpha); g.texImage2D(g.TEXTURE_2D,0,alpha?g.RGBA8:g.RGB8,alpha?g.RGBA:g.RGB,g.UNSIGNED_BYTE,img);
@@ -62,13 +74,16 @@ class GL{
     let r=o.clip?[Math.max(uv[0],o.clip[0]),Math.max(uv[1],o.clip[1]),Math.min(uv[2],o.clip[2]),Math.min(uv[3],o.clip[3])]:uv; if(r[0]>=r[2]||r[1]>=r[3]) return true;
     if(!o.rot&&(r[0]>=this.view[2]||r[2]<=this.view[0]||r[1]>=this.view[3]||r[3]<=this.view[1])) return true; const al=o.a==null?1:o.a; if(al<=0) return true;
     this.common(p); g.bindVertexArray(this.q); g.bindTexture(g.TEXTURE_2D,t.t); g.uniform4fv(p.u.uR,r); g.uniform4fv(p.u.uUV,uv); g.uniform4fv(p.u.uF,o.f||[0,0,0,0]); g.uniform4fv(p.u.uM,o.m||[0,0,0,0]); const c=o.c||[1,1,1]; g.uniform4f(p.u.uC,c[0],c[1],c[2],al);
-    g.uniform4fv(p.u.uW,this.warp); g.uniform1f(p.u.uB,o.bias||0); g.uniform1f(p.u.uOp,o.sprite?0:1); const q=o.rot||[0,0,0]; g.uniform4f(p.u.uX,q[0],q[1],0,q[2]); g.drawArrays(g.TRIANGLE_STRIP,0,4); return true; }
+    g.uniform4fv(p.u.uW,this.warp); g.uniform4fv(p.u.uN,o.n||[0,0,0,0]); g.uniform4fv(p.u.uG,o.g||[0,1,0,0]); g.uniform3fv(p.u.uS,o.shade||[0,1,0]); g.uniform1f(p.u.uB,o.bias||0); g.uniform1f(p.u.uOp,o.sprite?0:1); const q=o.rot||[0,0,0]; g.uniform4f(p.u.uX,q[0],q[1],0,q[2]); g.drawArrays(g.TRIANGLE_STRIP,0,4); return true; }
+  pair(a,b,f){ const A=this.tex[a],B=this.tex[b]||A; if(!A) return false; const g=this.g,p=this.pp,r=A.rect,q=B.rect; this.common(p); g.bindVertexArray(this.q);
+    g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D,B.t); g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D,A.t); g.uniform1i(p.u.uT,0); g.uniform1i(p.u.uT2,1);
+    g.uniform4f(p.u.uR,Math.min(r[0],q[0]),Math.min(r[1],q[1]),Math.max(r[2],q[2]),Math.max(r[3],q[3])); g.uniform4fv(p.u.uA,r); g.uniform4fv(p.u.uA2,q); g.uniform2f(p.u.uK,1-f,f); g.uniform4f(p.u.uX,0,0,0,0); g.drawArrays(g.TRIANGLE_STRIP,0,4); return true; }
   /* 毛线带：pts=[[x,y]...]，wa/wb 为曲线两侧宽度，s0 为贴图起点（单位：针宽），vertical 表示贴图里的线是竖的 */
   ribbon(name,pts,o){ const t=this.tex[name]; if(!t||pts.length<2) return; const g=this.g,n=pts.length,v=new Float32Array(n*8),R=t.rect,L=o.vertical?R[3]-R[1]:R[2]-R[0],W=o.vertical?R[2]-R[0]:R[3]-R[1]; let s=o.s0||0;
     for(let i=0;i<n;i++){ const a=pts[Math.max(0,i-1)],b=pts[Math.min(n-1,i+1)]; let dx=b[0]-a[0],dy=b[1]-a[1]; const d=Math.hypot(dx,dy)||1; dx/=d; dy/=d; if(i) s+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])*(o.ds||1);
       const nx=-dy,ny=dx, A=o.wa,B=o.wb, u=s/L; const k=i*8; // side A = left of travel direction
       v[k]=pts[i][0]+nx*A; v[k+1]=pts[i][1]+ny*A; v[k+4]=pts[i][0]-nx*B; v[k+5]=pts[i][1]-ny*B;
-      if(o.vertical){ v[k+2]=(o.c+A)/W; v[k+3]=u; v[k+6]=(o.c-B)/W; v[k+7]=u; } else { v[k+2]=u; v[k+3]=(o.c-A)/W; v[k+6]=u; v[k+7]=(o.c+B)/W; } }
+      if(o.flat){ v[k+2]=s; v[k+3]=0; v[k+6]=s; v[k+7]=1; } else if(o.vertical){ v[k+2]=(o.c+A)/W; v[k+3]=u; v[k+6]=(o.c-B)/W; v[k+7]=u; } else { v[k+2]=u; v[k+3]=(o.c-A)/W; v[k+6]=u; v[k+7]=(o.c+B)/W; } }
     const p=this.pr; this.common(p); g.bindVertexArray(this.rv); g.bindBuffer(g.ARRAY_BUFFER,this.rb); g.bufferSubData(g.ARRAY_BUFFER,0,v); g.bindTexture(g.TEXTURE_2D,t.t); if(o.repeat&&!t.rep){ g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.MIRRORED_REPEAT); t.rep=1; }
-    const c=o.color||[1,1,1]; g.uniform4f(p.u.uC,c[0],c[1],c[2],o.a==null?1:o.a); g.uniform4fv(p.u.uM,o.m||[0,0,0,0]); g.drawArrays(g.TRIANGLE_STRIP,0,n*2); }
+    const c=o.color||[1,1,1]; g.uniform4f(p.u.uC,c[0],c[1],c[2],o.a==null?1:o.a); g.uniform4fv(p.u.uE,o.e||[0,0,0,0]); g.drawArrays(g.TRIANGLE_STRIP,0,n*2); }
 }
