@@ -1,0 +1,6 @@
+__pycache__/
+node_modules/
+source/render/out/
+source/**/tmp/
+*.blend
+*.blend1

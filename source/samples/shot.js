@@ -1,0 +1,7 @@
+const {chromium}=require('playwright');const http=require('http'),fs=require('fs'),path=require('path');
+const [,,url,out,w=412,h=892,dsf=3,wait='ready']=process.argv;const root=__dirname;
+const mt={'.html':'text/html','.css':'text/css','.webp':'image/webp','.png':'image/png','.js':'text/javascript','.woff2':'font/woff2','.jpg':'image/jpeg'};
+(async()=>{const s=http.createServer((q,r)=>{const p=path.join(root,decodeURIComponent(q.url.split('?')[0]));fs.readFile(p,(e,d)=>{if(e){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':mt[path.extname(p)]||'application/octet-stream'});r.end(d)})}).listen(0);
+const port=s.address().port;const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const c=await b.newContext({viewport:{width:+w,height:+h},deviceScaleFactor:+dsf,isMobile:true,hasTouch:true});const p=await c.newPage();p.on('console',m=>console.log('console:',m.text()));p.on('pageerror',e=>console.log('pageerror:',e.message));
+await p.goto(`http://127.0.0.1:${port}/${url}`);await p.waitForFunction(()=>document.title.startsWith('ready')||document.title.startsWith('ERR'),{timeout:90000});console.log(await p.title());await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(300);await p.screenshot({path:out});await b.close();s.close()})().catch(e=>{console.log(e);process.exit(1)});
