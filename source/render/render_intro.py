@@ -22,10 +22,10 @@ def base(th=4,seed=0):
 def parcel(name,fw,spp,th=4):
     base(th); add_parcel(mat_linen_uv(),tie=1.); shoot(name,(CX-FW/2,CX+FW/2,CY-FH/2,CY+FH/2),fw=fw,spp=spp)
 def pull(i,k,name,fw=FW1,spp=14,th=4,fast=False):
-    base(th); P=chain_at(k); o=add_hair('bow',yarn_from_sim(P,KW),mat_wool(transl=.45)); add_parcel(mat_linen_uv(),tie=1.)
+    base(th); P=chain_at(k); fr=k>=146; o=add_hair('bow',yarn_from_sim(P,KW,front=fr),mat_wool(transl=.45)); add_parcel(mat_linen_uv(),tie=1.)      # from 146 on the yarn has left the back of the parcel
     if fast:
-        a=np.concatenate([p.reshape(-1,3) for p,_,_ in yarn_from_sim(chain_at(max(0,k-.5)),KW)]); b=np.concatenate([p.reshape(-1,3) for p,_,_ in yarn_from_sim(chain_at(k+.5),KW)]); velocity(o,(b-a)*2); blur_on(.55)      # k counts 60ths, the film runs at 30
-    q=lay(P); vis=(q[:,2]>TZ)&(q[:,1]>CY-FH/2-1)&~((np.abs(q[:,0]-KX)<HX-1)&(q[:,1]>HY0+1)&(q[:,1]<HY1-1)&(q[:,2]<GZ+.6)); q=q[vis]; m=.5+(.8 if fast else 0)
+        a=np.concatenate([p.reshape(-1,3) for p,_,_ in yarn_from_sim(chain_at(max(0,k-.5)),KW,front=fr)]); b=np.concatenate([p.reshape(-1,3) for p,_,_ in yarn_from_sim(chain_at(k+.5),KW,front=fr)]); velocity(o,(b-a)*2); blur_on(.55)      # k counts 60ths, the film runs at 30
+    q=lay(P,front=fr); vis=(q[:,2]>TZ)&(q[:,1]>CY-FH/2-1)&~((np.abs(q[:,0]-KX)<HX-1)&(q[:,1]>HY0+1)&(q[:,1]<HY1-1)&(q[:,2]<GZ+.6)); q=q[vis]; m=.5+(.8 if fast else 0)
     box=(max(CX-FW/2,q[:,0].min()-.7-m*.4),min(CX+FW/2,q[:,0].max()+1.9+m*.4),max(CY-FH/2,q[:,1].min()-1.9),min(CY+FH/2,q[:,1].max()+.8)); shoot(name,box,fw=fw,spp=spp)
 def opening(t,name,fw=FWO,spp=10,th=4,blur=True):
     base(th); st=open_state(t); A=cloth_state(**st); wool=mat_wool(transl=.45); mat=mat_linen_uv(); U,V=A[0],A[1]

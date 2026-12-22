@@ -90,22 +90,23 @@ def chain(F,G,na,split,k):
     if k<len(F):
         x=F[k]; u=G[0][split[0]:split[0]+split[1]]; return np.vstack([x[:na][::-1],u,x[na:]])
     return G[min(k-len(F),len(G)-1)]
-def lay(P,r=.285,tie=1.):
-    """from the simulation (a box with a flat top) onto the soft parcel and the table"""
+def lay(P,r=.285,tie=1.,front=False):
+    """from the simulation (a box with a flat top) onto the soft parcel and the table.
+    front: nothing is wrapped round the back any more, so every point over the parcel lies on top of it"""
     global _top
     if _top is None or _top[0]!=tie: _top=(tie,parcel_top(tie))
     gx,gy,H,ins=_top[1]; from scipy.ndimage import gaussian_filter1d as g1
     q=P+np.array([KX,KY,0.]); zs=P[:,2]; ax=np.abs(P[:,0]); q[:,0]-=np.sign(P[:,0])*sst(8,11.2,ax)*(.18+.42*np.exp(-(P[:,1]/1.7)**2))*sst(-13.2,-11.5,P[:,1])
     ij=[(q[:,0]-gx[0])/(gx[1]-gx[0]),(q[:,1]-gy[0])/(gy[1]-gy[0])]; h=map_coordinates(H,ij,order=1,mode='nearest'); on=map_coordinates(ins,ij,order=1,mode='constant',cval=0.)
-    w=sst(-1.05,.05,zs)*sst(0,.35,on); fl=TZ+r*.9; z=fl+(h+np.maximum(zs,0)-fl)*w; z=np.where((on>.5)&(zs>-.35),np.maximum(z,h+r*.80),z)
+    w=sst(-1.05,.05,zs)*sst(0,.35,on); fl=TZ+r*.9; z=fl+(h+np.maximum(zs,0)-fl)*w; z=np.where((on>.5)&(front|(zs>-.35)),np.maximum(z,h+r*.80),z)
     # the end that goes in under the flap
     n=len(q); k=n-1-np.arange(n); ed=HY1-(TOPL-np.pi*.66); inn=(k<14)*sst(ed-.10,ed+.45,q[:,1]); z=z-inn*(r*3.9)
     z=np.maximum(g1(z,1.6),fl-.03); q[:,2]=z; return q
 HID=150
-def yarn_from_sim(P,kw,r=.285,tie=1.,V=None):
+def yarn_from_sim(P,kw,r=.285,tie=1.,V=None,front=False):
     """P: chain() of one moment. Fixed counts and seeds: the same fibres in every frame"""
     from scipy.interpolate import CubicSpline
-    q=lay(P,r,tie); q=np.concatenate([q,q[-1]+np.arange(1,HID+1)[:,None]*np.array([0,0,-.22])]); n=len(q); t=np.linspace(0,n-1,int(n*1.6)); parts=yarnify_fixed(CubicSpline(np.arange(n),q)(t),r,0,n*.21,kw)
+    q=lay(P,r,tie,front); q=np.concatenate([q,q[-1]+np.arange(1,HID+1)[:,None]*np.array([0,0,-.22])]); n=len(q); t=np.linspace(0,n-1,int(n*1.6)); parts=yarnify_fixed(CubicSpline(np.arange(n),q)(t),r,0,n*.21,kw)
     # stray fibres that start underneath the flap stay underneath
     gx,gy,H,_=_top[1]; ed=HY1-(TOPL-np.pi*.66)
     def top_at(a): return map_coordinates(H,[(a[...,0]-gx[0])/(gx[1]-gx[0]),(a[...,1]-gy[0])/(gy[1]-gy[0])],order=1,mode='nearest')
