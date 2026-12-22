@@ -8,6 +8,8 @@
 
 用 VS Code 或 Windows 记事本打开 `dist/Yara.html`，最上面就是文案区，每一句都写了出现在哪里、建议多长。只改引号里的字，保存就生效。
 
+每次约会的长文字在 `days` 里，按日期分好：一对引号是一组，每组最多三行，`\n` 是换行。写长了会自动折行、分组，不会被截断，也不会从词语、表情或颜文字中间断开。
+
 不要用 Mac 自带的“文本编辑”：它默认把网页当成排版好的文档打开，一保存就会弄坏文件。
 
 ## 目录
@@ -15,11 +17,12 @@
 | 位置 | 内容 |
 | --- | --- |
 | `dist/` | 成品 |
-| `source/web/` | 网页源码：`config.js` 文案，`app.js` 流程和手势，`knit.js` 织毛线的画面，`gl.js` 画面合成，`sound.js` 声音 |
+| `source/web/` | 网页源码：`config.js` 文案，`app.js` 流程和手势，`text.js` 排字（颜文字、表情、折行和分组），`knit.js` 织毛线的画面，`gl.js` 画面合成，`sound.js` 声音 |
 | `source/web/assets/` | 压缩好的图片，`meta.json` 记录每张图在画面里的位置。布打开的那 71 张（`open_*`）只有第一张是整幅，后面每张是把变了的几块拼在一起，单独看会觉得零碎 |
 | `source/render/` | Blender（Cycles）场景、毛线几何、抽线模拟和渲染队列 |
 | `source/sound/` | 合成背景音乐的脚本 |
-| `source/fonts/` | 从朱雀仿宋里取出来的字 |
+| `source/web/emoji/` | 三个较新的表情，旧系统没有这几个字时才用 |
+| `source/fonts/` | 从朱雀仿宋里取出来的字；`km.woff2` 是颜文字，每个排成一整块字形 |
 | `proposals/`、`source/samples/` | 三个方案的样图和当时的网页 |
 
 ## 重新打包
@@ -55,6 +58,12 @@ cd source/fonts && npm pack chinese-fonts-zqfs@3.0.0 && tar xf chinese-fonts-zqf
 python make_fonts.py package/dist/ZhuqueFangsong-Regular tmp
 ```
 
+换了新的颜文字、想让它在所有手机上都一样，就在 `make_kaomoji.py` 里照着现有的写一个再重新生成（需要 `pip install skia-pathops`，字形来自 Ubuntu 的 `fonts-noto-core`、`fonts-noto-extra`、`fonts-noto-cjk-extra` 三个包，解开就行，不用安装）：
+
+```bash
+cd source/fonts && python make_kaomoji.py 解开的字体目录
+```
+
 ## 检查
 
 ```bash
@@ -62,8 +71,11 @@ cd source/web
 node test_flow.js ../../dist/Yara.html out               # 从头到尾走一遍，再重看一遍
 node test_bow.js ../../dist/Yara.html                    # 线头往八个方向拖、只点一下、点别处、按住再松开，是不是都能解开
 node test_knit.js ../../dist/Yara.html out               # 滑动、回滑、甩动、点击
-node test_hold.js ../../dist/Yara.html                   # 第 6 行停多久、那句话显示多久、是不是只和 11 月 21 日一起出现
-node test_rare.js ../../dist/Yara.html out               # 不支持 WebGL2、显卡中断（织毛线时、布打开时）、个别图片解码失败
+node test_notes.js ../../dist/Yara.html out 412 892 原文.json   # 每次约会的字全部翻一遍：逐字比对、行数、字号、有没有碰到线或织片，每组截图
+node test_pages.js ../../dist/Yara.html fuzz             # 翻页的手感：flurry 快滑、back 往回滑、again 重看、hold 手指不抬、wheel 滚轮键盘、fuzz 乱滑乱点
+node test_wrap.js ../../dist/Yara.html 原文.json          # 整段不分行写进文案区时，自动折行会不会切断词语、颜文字
+node test_ending.js 旧版.html ../../dist/Yara.html out   # 惊喜和结尾与旧版逐帧对比
+node test_rare.js ../../dist/Yara.html out               # 不支持 WebGL2、显卡中断（织毛线时、看字时、布打开时）、个别图片解码失败、旧系统缺新表情
 node test_sound.js ../../dist/Yara.html out              # 录下整个过程的声音，量每一段的响度
 node test_speed.js ../../dist/Yara.html 4                # 处理器放慢到四分之一时的每帧耗时
 node test_screens.js ../../dist/Yara.html out            # 七种屏幕、加长文案
@@ -74,11 +86,11 @@ node test_browsers.js webkit ../../dist/Yara.html out    # 换成 Safari 同源�
 node test_old.js chrome程序 ../../dist/Yara.html out     # 旧版 Chromium（72、80、90、98）从头走一遍，下载地址写在脚本开头
 node film.js ../../dist/Yara.html out                   # 逐帧录下整个过程，不受机器快慢影响
 node test_broken.js ../../dist/Yara.html out            # 文案区漏了引号或逗号时，会不会有提示
-node test_copy.js ../../dist/Yara.html 原文.txt          # 网页上显示的四句话和原文逐字比对，原文每行一句
+node test_copy.js ../../dist/Yara.html 原文.txt 原文.json  # 网页上显示的字和原文逐字比对；txt 每行一句，json 是 {行号: 那天的原文}
 ```
 
 ## 素材来源
 
 - 画面：全部由 `source/render/` 渲染，没有用照片或素材图。
 - 声音：全部由程序合成，没有用录音。揭晓时的旋律是《平安夜》（Franz Xaver Gruber，1818 年，已进入公有领域），其余旋律是新写的。
-- 字体：[朱雀仿宋](https://github.com/TrionesType/zhuque)，SIL Open Font License 1.1。表情用手机系统自带的字体显示。
+- 字体：[朱雀仿宋](https://github.com/TrionesType/zhuque)，SIL Open Font License 1.1。颜文字的字形取自 [Noto](https://fonts.google.com/noto) 系列，SIL Open Font License 1.1，只调了间距和粗细。表情用手机系统自带的字体显示；旧系统没有的三个新表情备了 Noto Color Emoji 的图。

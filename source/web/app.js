@@ -67,7 +67,7 @@ const FW=28.4, FH=28.4*2676/1236; let W=1,H=1,asp=2.165;
 function size(){ const iw=innerWidth, ih=innerHeight, wide=iw/ih>.64; let w=iw,h=ih; if(wide){ h=ih; w=Math.round(ih*1236/2676); } stage.style.width=w+'px'; stage.style.height=h+'px';
   const pr=Math.min(devicePixelRatio||1,3), d=pr<2?pr*Math.ceil(2/pr):pr, k=Math.min(1,Math.sqrt(5.4e6/(w*h*d*d))); W=w; H=h; asp=h/w; const cw=Math.round(w*d*k), ch=Math.round(h*d*k); if(cv.width!==cw||cv.height!==ch){ cv.width=cw; cv.height=ch; }
   stage.style.setProperty('--u',clamp(w/412,.72,1.5)+'px'); U=clamp(w/412,.72,1.5); fitAll(); wake(); }
-const wake=()=>{ if(scene===Night&&S.still){ S.still=false; S.t=34; } };   // 结尾静止后不再重画；尺寸变了或切回来时要补画一次
+const wake=()=>{ if(scene===Knit) S.drawn=''; if(scene===Night&&S.still){ S.still=false; S.t=34; } };   // 结尾静止后不再重画；尺寸变了或切回来时要补画一次
 let U=1;
 const cover=()=>Math.min(FW,FH/asp);
 /* 全景。开场对准包裹；揭晓和结尾从上边对齐。屏幕比样图矮（浏览器上下有工具栏）时镜头稍微退后，左右多露一点布，让织片、线和字都放得下 */
@@ -77,14 +77,12 @@ const closeCam=(t,x=10,w=10)=>{ const j=Math.max(0,t), h=w*asp; return {x,y:clam
 const lerpCam=(a,b,k)=>{ const w=a.w*Math.pow(b.w/a.w,k), q=Math.abs(b.w-a.w)<1e-6?k:(w-a.w)/(b.w-a.w); return {x:mix(a.x,b.x,q),y:mix(a.y,b.y,q),w}; };
 
 /* ───────── 文字 ───────── */
-let EMO; try{ EMO=new RegExp('(\\p{Extended_Pictographic}(?:\\uFE0F|\\u200D\\p{Extended_Pictographic}\\uFE0F?|[\\u{1F3FB}-\\u{1F3FF}])*)','gu'); }catch(e){ EMO=/([\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}](?:\uFE0F|\u200D[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?)*)/gu; }   // 第二种写法给旧内核用
-function lines(el,text){ el.textContent=''; String(text).split('\n').forEach((s,i)=>{ const l=document.createElement('span'); l.className='l'; l.style.transitionDelay=i*.32+'s'; s.split(EMO).forEach((p,q)=>{ if(!p) return; if(q%2){ const e=document.createElement('span'); e.className='e'; e.textContent=p; l.append(e); } else l.append(p); }); el.append(l); }); }
 const widest=el=>{ let m=0; el.style.whiteSpace='pre'; for(const l of el.querySelectorAll('.l')){ const r=document.createRange(); r.selectNodeContents(l); m=Math.max(m,r.getBoundingClientRect().width); } el.style.whiteSpace=''; return m; };
 /* 先按正常字号放；一行放不下就略缩小；再放不下才折行，保证任何字数都不会被截断 */
 function fit(el,base,maxH){ const avail=el.clientWidth, ls=[...el.querySelectorAll('.l')]; if(!ls.length||!avail) return;
   let k=1; for(;k>.795;k-=.04){ el.style.fontSize=base*U*k+'px'; if(widest(el)<=avail+.5) break; } if(k<=.795) k=.88;
   for(;k>.4;k-=.04){ el.style.fontSize=base*U*k+'px'; if(el.scrollHeight<=maxH+1) break; } }
-const words={opening:$('w-opening'),row6:$('w-row6'),surprise:$('w-surprise'),ending:$('w-ending'),date:$('w-date')};
+const words={opening:$('w-opening'),row6:$('w-row6'),note0:$('w-note0'),note1:$('w-note1'),surprise:$('w-surprise'),ending:$('w-ending'),date:$('w-date')};
 function setWords(){ lines(words.opening,TEXT.opening); lines(words.row6,TEXT.row6); lines(words.surprise,TEXT.surprise); words.ending.textContent=''; for(const t of [].concat(TEXT.ending)){ const p=document.createElement('span'); p.className='p'; lines(p,t); words.ending.append(p); } }
 /* 全景里那根线的下沿（画面坐标）。揭晓和结尾的字放在它下面，不压在线上 */
 const YARN=[[-1,-3.6],[.5,-5.4],[2.4,-6.5],[5.5,-7.05],[7.9,-6.7],[11.6,-5.95],[14.3,-6.2],[17.1,-7],[19.8,-8],[21.7,-8.8],[22.6,-9.6],[23.5,-10.6],[24.4,-12.1],[25.4,-15.6],[26.2,-24]];
@@ -97,10 +95,20 @@ function place(el,base,rest,maxH){ if(!el.clientWidth||!el.querySelector('.l')) 
     let y=0; for(const b of bs) y=Math.max(y,(c.y+h/2-yarnLow(c.x-c.w/2+b[0]/W*c.w,c.x-c.w/2+b[1]/W*c.w))/h*H+.32*f-b[2]);
     const last=bs[bs.length-1], low=(el===words.ending&&last&&last[1]>W-58*U?64:30)*U+inset; if(y+hh<=H-low){ top(Math.max(y,H-rest*U-inset-hh)); return; } }
   el.style.lineHeight=''; el.style.removeProperty('--gap'); fit(el,base,maxH); top(H-rest*U-inset-el.offsetHeight); }
-function fitAll(){ if(!words.opening.childNodes.length) return; fit(words.opening,25,H*.17); fit(words.row6,25,H*.165); place(words.surprise,25,92,H*.25); place(words.ending,23,74,H*(asp<2?.27:.33)); words.date.style.fontSize=18*U+'px'; }
+/* 每次约会的字和第 6 行那句同一个字号、同一个位置。屏幕矮的时候，单数行从上面横过去的那根线会碰到第三行字：线先松下来一点（keep），还不够再收一点行距 */
+let keep=1; function fitNotes(){ const f=Math.min(25*U,words.note0.clientWidth/LINE), px=W/10, top=H*.126, needle=H*.38, room=needle-(LAY+.50)*px-9*U-top, lh=clamp((room/f-.5)/2.5,1.42,1.72); for(const k of ['note0','note1']){ words[k].style.fontSize=f+'px'; words[k].style.lineHeight=lh; }
+  keep=clamp(((needle-(top+f*(2.5*lh+.5))-12*U)/px-.45-LAY)/(1.85-LAY),0,1); }
+function fitAll(){ if(!words.opening.childNodes.length) return; fit(words.opening,25,H*.17); fit(words.row6,25,H*.165); fitNotes(); place(words.surprise,25,92,H*.25); place(words.ending,23,74,H*(asp<2?.27:.33)); words.date.style.fontSize=18*U+'px'; }
 const say=k=>{ const c=words[k].classList; c.remove('off'); c.add('on'); }, hush=k=>{ const c=words[k].classList; if(c.contains('on')){ c.remove('on'); c.add('off'); } };
 const day0=(()=>{ const [y,m,d]=DATES.start.split('-').map(Number); return [y,m-1,d]; })();
 const dateText=j=>{ const d=new Date(day0[0],day0[1],day0[2]+j-1); return DATES.format(d.getMonth()+1,d.getDate()); };
+/* 哪一行停下来看字 → 那天的几组话。第 6 行的第一组就是 row6 那句 */
+const ROW6={}, DAYS=new Map(), seen=new Set(); let stops=[], fontsIn=false;   // seen：看完的行，重看时不再停
+function setDays(fix=x=>x){ DAYS.clear(); const a=new Date(...day0); for(const k in TEXT.days||{}){ const m=String(k).match(/(\d+)\D+(\d+)/), j=m?Math.round((new Date(day0[0],m[1]-1,+m[2])-a)/864e5)+1:0, l=[].concat(TEXT.days[k]).map(String).filter(x=>x.trim()); if(!(j>0&&j<40)){ console.warn('这个日期没有对应的行：',k); continue; } if(l.length) DAYS.set(j,fix(l)); }
+  if(String(TEXT.row6||'').trim()) DAYS.set(6,[ROW6,...(DAYS.get(6)||[])]); stops=[...DAYS.keys()].sort((x,y)=>x-y); }
+/* 换一组字：旧的先淡出，新的接着一行行出来。d：1 往后翻，-1 往回翻，0 刚停下来。返回用的是哪一块 */
+function flip(old,text,d){ const k=text===ROW6?'row6':old==='note0'?'note1':'note0', el=words[k], c=el.classList; if(old){ const o=words[old].classList; o.toggle('back',d<0); hush(old); o.add('swap'); }
+  if(k!=='row6') lines(el,text); el.querySelectorAll('.l').forEach((l,n)=>{ l.style.transitionDelay=d?.17+n*.26+'s':n*.32+'s'; }); c.remove('on','off','swap','back'); c.toggle('next',!!d); if(d<0) c.add('back'); el.getBoundingClientRect(); c.add('on'); return k; }
 let dateRow=0;
 function showDate(j){ if(j===dateRow) return; const el=words.date, back=j<dateRow; dateRow=j; const old=[...el.children]; for(const o of old){ if(o.dataset.x) continue; o.dataset.x=1; o.style.opacity=0; o.style.transform=`translateY(${back?.32:-.32}em)`; setTimeout(()=>o.remove(),260); } while(el.children.length>3) el.firstChild.remove();
   if(j<1) return; const b=document.createElement('b'); b.textContent=dateText(j); if(j===6) b.className='gold'; b.style.opacity=0; b.style.transform=`translateY(${back?-.32:.32}em)`; el.append(b); b.getBoundingClientRect(); b.style.opacity=1; b.style.transform='none'; }
@@ -149,44 +157,66 @@ function drawClose(q){ const top=ss(0,.35,q), under=ss(.30,1,q), y0=-1.6, y1=2.4
 
 const PXROW=()=>clamp(H*.098,66,104);               // 滑多少像素织一行
 const Knit={
-  enter(){ S={pos:T0,t:T0,v:0,mode:'free',dir:0,gate:6,gateT:0,idle:0,hint:0,sway:0,tapTo:null,row:0,px:10,hist:[]}; P.x0=P.x; P.y0=P.y; G.light=CLOSE.slice();   // 手指可能从拉线开始就一直没抬
+  enter(){ S={pos:T0,t:T0,v:0,mode:'free',dir:0,gate:null,card:null,at:0,stay:0,turn:0,lit:0,lay:0,idle:0,hint:0,sway:0,tapTo:null,row:0,px:10,hist:[]}; P.x0=P.x; P.y0=P.y; G.light=CLOSE.slice();   // 手指可能从拉线开始就一直没抬
     drop('opened'); $('shade').style.opacity=0; },
   update(dt){ const s=S; s.time=(s.time||0)+dt; s.idle+=dt; if(P.down) s.idle=0;
     // 手松开后：先滑一小段，再停到最近的整行
     if(s.mode==='free'&&!P.down){ if(s.tapTo!=null){ s.pos=Math.min(s.pos+dt*2.6,s.tapTo); if(s.pos>=s.tapTo) s.tapTo=null; }
       else if(Math.abs(s.v)>.9){ s.pos+=s.v*dt; s.v*=Math.exp(-dt/.34); }
       else { s.v=0; let to; if(s.pos<0) to=s.pos>-.42?1:T0; else to=s.pos-Math.floor(s.pos)>(s.last<0?.62:.34)?Math.ceil(s.pos):Math.floor(s.pos); if(s.pos>=0&&s.pos<1&&to===0) to=s.last<0?T0:1; const d=to-s.pos; s.pos+=Math.sign(d)*Math.min(Math.abs(d),dt*Math.max(.5,Math.abs(d)*6)); } }
-    if(s.gate!=null&&s.pos>s.gate){ s.pos=s.gate; s.v=Math.min(0,s.v); }
+    const g=s.gate=this.next(s.t); if(g!=null&&s.pos>g){ s.pos=g; s.v=Math.min(0,s.v); }
     s.pos=clamp(clamp(s.pos,s.t-3.2,s.t+3.2),T0,40);
-    // 画面跟着手走，但不快过眼睛，也不快过素材；织到金线那一行时放慢
-    const vmax=(s.t>4.9&&s.t<6&&s.gate!=null)?2.1:(s.rest>0?1.5:9); s.rest=Math.max(0,(s.rest||0)-dt); let n=s.t+clamp((s.pos-s.t)*(1-Math.exp(-dt/.075)),-vmax*dt,vmax*dt); if(Math.abs(s.pos-n)<.002) n=s.pos;
+    // 画面跟着手走，但不快过眼睛，也不快过素材；快到有话的那一行时放慢
+    const vmax=(g!=null&&s.t>g-1.1&&s.t<g)?2.1:(s.rest>0?1.5:9); s.rest=Math.max(0,(s.rest||0)-dt); let n=s.t+clamp((s.pos-s.t)*(1-Math.exp(-dt/.075)),-vmax*dt,vmax*dt); if(Math.abs(s.pos-n)<.002) n=s.pos;
     if(!this.stock(n)){ n=s.t; s.pos+=(s.t-s.pos)*.15; } const sp=(n-s.t)/Math.max(dt,.001); s.t=n; s.sp=(s.sp||0)+(sp-(s.sp||0))*(1-Math.exp(-dt/.08));
     s.sway+=(clamp(s.sp*.12,-1,1)-s.sway)*(1-Math.exp(-dt/.18));
     const row=Math.floor(s.t+1e-4); if(row!==s.row){ if(row>s.row) Sound.row(row,s.sp); s.row=row; } Sound.knit(Math.min(1,Math.abs(s.sp)/6),s.t);
-    const at6=s.t>5.9&&s.t<6.12; if(s.gate!=null){ if(s.t>=5.985){ s.gateT+=dt; if(s.gateT>4.2) s.gate=null; } else if(s.t<5.5) s.gateT=0; }   // 没读完就往回滑，再滑回来时重新停一次
-    // 第 6 行的话和日期：这句话还没淡完时放慢，日期也先不换，免得“第一次约会”落在别的日子上
-    const on6=()=>words.row6.classList.contains('on'); if(at6){ if(s.gate==null||s.gateT>.15) say('row6'); } else { if(on6()&&s.lit>.25) s.rest=.55; hush('row6'); }
-    s.lit=clamp((s.lit||0)+(on6()?dt/.9:-dt/.46),0,1); showDate(s.lit>.06&&!on6()?6:s.t<=.02?0:clamp(Math.ceil(s.t-.45),1,40)); words.date.classList.toggle('on',s.t>.02);
+    // 有话的那一行：停稳了字就弹出来。离开时等字淡完日期才换，免得“第一次约会”落在别的日子上
+    const at=this.near(s.t); s.stay=at&&at===s.at&&(seen.has(at)||s.t>=at-.015)?s.stay+dt:0; s.at=at;
+    if(s.card){ s.card.t+=dt; if(s.card.j!==at) this.hide(); } else if(s.stay>(seen.has(at)?.4:.15)&&fontsIn) this.show(at,0,0);
+    s.lit=clamp(s.lit+(s.card?dt/.9:-dt/.46),0,1); showDate(!s.card&&s.lit>.06?s.from:s.t<=.02?0:clamp(Math.ceil(s.t-.45),1,40)); words.date.classList.toggle('on',s.t>.02);
+    s.lay+=((s.card&&at%2?1:0)-s.lay)*(1-Math.exp(-dt/(s.card?.32:.2))); if(s.lay<.001) s.lay=0;
     // 还没动手，或者停太久：线往下轻轻一坠
-    const wait=s.t<=T0+.001?1.0:7; if(s.idle>wait&&!(s.gate!=null&&s.t>5.9)){ const c=(s.idle-wait)%3.0; s.hint=ss(0,.5,c)*(1-ss(.62,1.5,c)); } else s.hint*=Math.exp(-dt/.15);
+    const wait=s.t<=T0+.001?1.0:s.card?5+.22*s.card.len:7; if(s.idle>wait){ const c=(s.idle-wait)%3.0; s.hint=ss(0,.5,c)*(1-ss(.62,1.5,c)); } else s.hint*=Math.exp(-dt/.15);
     const st=knitState(Math.max(0,s.t)); const px=s.t>0&&st.f>0&&st.f<1?10+clamp((st.x-10)/6,-1,1)*.55:10; s.px+=(px-s.px)*(1-Math.exp(-dt/.35));
     if(s.t>1&&Math.abs(s.sp)<.2&&s.idle>.4&&!busy.size) for(let i=0;i<FULLN;i++) if(!G.tex['full_'+i]){ need('full_'+i); break; }
     if(s.t>=39.999&&need('base_day','full_0','full_1','full_2','full_3','full_4','full_5')) go(Reveal); else if(s.t>28) need('base_day','full_0','full_1','full_2','full_3','full_4','full_5'); },
   stock(t){ const j=clamp(Math.floor(t),0,39); let ok=need('linen_a','linen_b','tip_l','tip_r','shade_l','shade_r','strand_h'); for(let k=j;k<=j+1;k++) if(k>=1&&!need(S2(k),MK(k))) ok=false; if(t<0&&!need('strip_00b','hitch','strand_l')) ok=false; if(t<1&&!need('strip_00b')) ok=false; for(let k=j+2;k<=Math.min(40,j+5);k++) need(S2(k),MK(k)); for(let k=j-1;k>=Math.max(1,j-2);k--) need(S2(k),MK(k));
     for(const n in G.tex) if(/^(strip|mask)_\d\d$/.test(n)){ const k=+n.slice(-2); if(k<j-5||k>j+8) drop(n); } if(t>3) drop('strip_00','hitch','strand_l');
     const yn=K.ny(Math.max(0,t)), lo=yn-10*asp*.62-1.5, hi=yn+1; for(let i=0;i<FULLN;i++){ const r=G.rects['full_'+i]; if(!r) continue; if(r[1]<hi+3&&r[3]>lo){ const g=need('full_'+i); if(!g&&r[1]<hi) ok=false; } } return ok; },
-  down(){ S.v=0; S.tapTo=null; S.p0=S.pos; S.hist=[]; },
+  /* 下一个要停的行；看完的就不再停 */
+  next(t){ for(const j of stops) if(j>=t-.02&&!seen.has(j)) return j; return null; },
+  /* 正好在哪一行的字上 */
+  near(t){ const j=Math.round(t); return DAYS.has(j)&&t>j-.1&&t<j+.12?j:0; },
+  /* 停在还没看完的那一行 */
+  held(){ return S.gate!=null&&S.t>S.gate-.1&&!S.free; },
+  show(j,i,d){ const s=S, l=DAYS.get(j), k=flip(s.card&&s.card.k,l[i],d), n=[...String(l[i]===ROW6?TEXT.row6:l[i]).replace(/\s/g,'')].length; s.card={j,i,k,n:l.length,len:n,t:0,lock:d?.8:Math.min(2.6,1+.1*n),tap:d?.5:1.2}; s.idle=0; },   // lock：刚出来的这一小会儿不接着翻，免得一阵快滑把字滑过去了
+  hide(){ const s=S; if(s.lit>.25) s.rest=.55; hush(s.card.k); s.from=s.card.j; s.card=null; s.turn=0; },
+  /* d=1 下一组，-1 上一组。返回 false：已经到头了 */
+  turn(d){ const s=S, c=s.card, i=c.i+d; if(i>=0&&i<c.n){ this.show(c.j,i,d); s.sway=clamp(s.sway+d*.5,-1,1); return true; } if(d>0) seen.add(c.j); return false; },
+  /* 点一下：有字就换下一组，看完了返回 false 接着织。重看时字刚出来就点，也当作接着织 */
+  tap(){ const s=S, c=s.card; if(!c) return this.held(); if(!seen.has(c.j)){ if(c.t<c.tap) return true; } else if(c.t<.9) return false; return this.turn(1); },
+  down(){ const s=S; s.v=0; s.tapTo=null; s.hist=[]; s.turn=0; s.used=s.free=false; },
   move(dx,dy,e){ const s=S; if(!s.ax){ if(Math.hypot(P.x-P.x0,P.y-P.y0)<6) return; s.ax=Math.abs(P.x-P.x0)>Math.abs(P.y-P.y0)*1.3?'x':'y'; }
-    const d=s.ax==='x'?dx:dy; if(!s.dir&&Math.abs(d)>.5) s.dir=Math.sign(d); if(!s.dir) return; const r=d*s.dir/PXROW(); if(s.gate!=null&&s.t>5.9) s.sway=clamp(s.sway+r*.5,-1,1); s.pos=clamp(s.pos+r,T0,40); if(Math.abs(r)>.004) s.last=Math.sign(r); s.hist.push([now(),r]); if(s.hist.length>12) s.hist.shift(); if(s.t<=T0+.01&&s.pos<=T0) { s.dir=0; } },
-  up(tap){ const s=S; s.ax=null; if(tap){ s.last=1; s.tapTo=Math.min(40,s.pos<0?1:Math.floor(s.pos+.02)+1); return; } const t=now(); let v=0; const h=(s.hist||[]).filter(a=>t-a[0]<.11); if(h.length>1){ const span=Math.max(.03,t-h[0][0]); v=h.reduce((a,b)=>a+b[1],0)/span; } s.v=clamp(v,-13,13); },
-  wheel(d){ const s=S; s.idle=0; s.tapTo=null; s.dir=s.dir||1; s.last=Math.sign(d); s.pos=clamp(s.pos+d/150,T0,40); s.v=0; },
-  step(n){ const s=S; s.idle=0; s.last=Math.sign(n); s.v=0; if(n>0) s.tapTo=Math.min(40,s.pos<0?1:Math.floor(s.pos+.02)+1); else { s.tapTo=null; s.pos=Math.max(T0,Math.ceil(s.pos-.02)-1); } },
-  draw(){ const s=S, tug=s.hint; G.cam=closeCam(Math.max(0,s.t),s.px); G.cam.y+=tug*.05; G.begin(); drawKnit(G,s.t,{sway:s.sway+(s.t>0?tug*.9:0),tug:s.t<=0?tug:0,time:s.time||0}); }
+    const d=s.ax==='x'?dx:dy; if(!s.dir&&Math.abs(d)>.5) s.dir=Math.sign(d); if(!s.dir) return; const r=d*s.dir/PXROW(), c=s.card; s.hist.push([now(),r]); if(s.hist.length>12) s.hist.shift();
+    if(this.held()){ s.sway=clamp(s.sway+r*.5,-1,1); if(!c){ if(r>0){ s.pos=s.gate; return; } }   // 停着的时候滑动是翻页：往下滑下一组，往回滑上一组；在第一组往回滑就是拆线。滑一下只翻一组，手指一直不抬、拖得很长才会接着翻
+      else { if(c.t<(s.used?.9:r>0?c.lock:.35)){ s.turn=0; return; } s.turn+=r; if(Math.abs(s.turn)<(s.used?2.4:.42)) return; const q=Math.sign(s.turn); s.turn=0; if(this.turn(q)){ s.used=true; return; } if(q<0&&s.used) return; s.free=true; } }
+    s.pos=clamp(s.pos+r,T0,40); if(Math.abs(r)>.004) s.last=Math.sign(r); if(s.t<=T0+.01&&s.pos<=T0) { s.dir=0; } },
+  up(tap){ const s=S, c=s.card, held=this.held(), used=s.used; s.ax=null; s.turn=0; s.used=s.free=false; if(tap){ if(this.tap()) return; s.last=1; s.tapTo=Math.min(40,s.pos<0?1:Math.floor(s.pos+.02)+1); return; }
+    const t=now(); let v=0; const h=(s.hist||[]).filter(a=>t-a[0]<.11); if(h.length>1){ const span=Math.max(.03,t-h[0][0]); v=h.reduce((a,b)=>a+b[1],0)/span; }
+    if(held||used){ if(held&&s.pos>s.gate-.1) s.pos=s.gate; s.v=0; if(!held||used||!c||Math.abs(v)<1.6||c.t<(v>0?c.lock:.35)||this.turn(Math.sign(v))) return; }   // 轻轻一甩也算翻页
+    s.v=clamp(v,-13,13); },
+  wheel(d){ const s=S, c=s.card, t=now(), gap=t-(s.wt||0); s.wt=t; s.idle=0; s.tapTo=null; s.dir=s.dir||1; s.last=Math.sign(d); s.v=0; s.free=false;
+    if(gap>.16){ s.wa=0; s.wu=false; } if(this.held()||s.wu){ if(!c&&d>0||s.wu||c&&c.t<(d>0?Math.min(1.2,c.lock):.35)) return; if(c&&(d>0||c.i>0)){ s.wa+=d; if(Math.abs(s.wa)<60) return; s.wu=true; if(this.turn(Math.sign(s.wa))) return; } }   // 滚轮滚一下换一组，停一停再滚才换下一组
+    s.pos=clamp(s.pos+d/150,T0,40); },
+  step(n){ const s=S, c=s.card; s.idle=0; s.free=false; if(n>0?this.tap():c&&c.i>0&&this.held()&&(c.t<.35||this.turn(-1))) return; s.last=Math.sign(n); s.v=0; if(n>0) s.tapTo=Math.min(40,s.pos<0?1:Math.floor(s.pos+.02)+1); else { s.tapTo=null; s.pos=Math.max(T0,Math.ceil(s.pos-.02)-1); } },
+  draw(){ const s=S, tug=s.hint; if(s.t>0){ const k=s.pic=[s.t,s.px,s.sway,tug,s.lay*(1-keep)].map(v=>v.toFixed(4)).join()+cv.width+'x'+cv.height+','+G.n, q=k+','+Math.floor(clock/2); if(q===s.drawn) return; s.drawn=q; }   // 停着看字时画面没变就不重画，省电
+    G.cam=closeCam(Math.max(0,s.t),s.px); G.cam.y+=tug*.05; G.begin(); drawKnit(G,s.t,{sway:s.sway+(s.t>0?tug*.9:0),tug:s.t<=0?tug:0,time:s.time||0,lay:s.lay,keep}); }
 };
 /* 三个时间点：拉远、停住看 YA / RA、一针针填满 */
 const Reveal={
   back:[.55,4.35], fill:[6.2,9.2],
-  enter(prev){ S={t:0,px:prev.px,said:0}; words.date.classList.remove('on'); showDate(0); hush('row6'); need('tree','night'); Sound.reveal(); },
+  enter(prev){ S={t:0,px:prev.px,said:0}; words.date.classList.remove('on'); showDate(0); for(const k of ['row6','note0','note1']) hush(k); need('tree','night'); Sound.reveal(); },
   update(dt){ const p=S.t; S.t+=dt; if(S.t>this.fill[0]&&!need('tree')) S.t=Math.min(S.t,this.fill[0]); if(p<this.fill[0]&&S.t>=this.fill[0]) Sound.fill(); if(S.t>this.back[1]) { drop('linen_a','linen_b','tip_l','tip_r','shade_l','shade_r','strand_h'); for(let k=30;k<=40;k++) drop(S2(k),MK(k)); }
     if(S.t>this.fill[1]+.35&&!S.said){ S.said=1; say('surprise'); $('shade').style.opacity=1; } if(S.t>this.fill[1]+7.2) this.next(); },
   up(){ if(S.t>this.fill[1]+4.4) this.next(); },
@@ -234,15 +264,18 @@ function frame(ms){ requestAnimationFrame(frame); const dt=clamp((ms-last)/1000,
 let DBG=null;
 
 let allFont=Promise.resolve();
-async function fonts(){ if(!self.FontFace) return; const add=async(n,r)=>{ const f=new FontFace('ZQ',(await bytes(M.font[n])).slice().buffer,r?{unicodeRange:r}:{}); await f.load(); document.fonts.add(f); };
-  try{ await add('zq0',M.font.zq0.u); fitAll(); }catch(e){ console.warn('font',e); } allFont=add('zq1',M.font.zq1.u).then(fitAll).catch(e=>console.warn('font',e)); }
+async function fonts(){ setDays(); if(!self.FontFace){ KRE=/($^)/; fontsIn=true; return; } const add=async(n,r,fam='ZQ')=>{ const f=new FontFace(fam,(await bytes(M.font[n])).slice().buffer,r?{unicodeRange:r}:{}); await f.load(); document.fonts.add(f); };
+  try{ await add('zq0',M.font.zq0.u); fitAll(); }catch(e){ console.warn('font',e); } const km=add('km',null,'KM').catch(e=>{ console.warn('font',e); KRE=/($^)/; });   // 颜文字字形万一没装上，就按原文的字符显示
+  allFont=add('zq1',M.font.zq1.u).then(fitAll).catch(e=>console.warn('font',e)); Promise.all([km,allFont]).then(newEmoji).catch(e=>console.warn('emoji',e)).then(()=>{ setDays(pages); fontsIn=true; }).catch(e=>{ console.warn('days',e); setDays(); fontsIn=true; }); }
+/* 较新的表情旧系统里没有：画一下看有没有颜色，没有就换成内嵌的图，不留方框 */
+async function newEmoji(){ const c=document.createElement('canvas'); c.width=c.height=32; const g=c.getContext('2d',{willReadFrequently:true}); for(const p in M.emo||{}){ let n=0; if(g){ g.clearRect(0,0,32,32); g.font='22px '+EMOFONT; g.textBaseline='middle'; g.fillText(p,2,17); const d=g.getImageData(0,0,32,32).data; for(let i=0;i<d.length;i+=4) if(d[i+3]>60&&Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])>40) n++; } if(n<30||location.hash.includes('noemoji')) PIC[p]=URL.createObjectURL(new Blob([await bytes(M.emo[p])],{type:'image/webp'})); } }
 /* 小字库里有没有这句话的全部用字。改过的文案可能要用到大字库，那就等它到了再显示，免得先出现别的字体 */
 const inFont=t=>{ const r=M.font.zq0.u.split(',').map(x=>x.slice(2).split('-').map(h=>parseInt(h,16))); return [...String(t).replace(EMO,'').replace(/\s/g,'')].every(c=>{ const n=c.codePointAt(0); return r.some(q=>n>=q[0]&&n<=(q[1]||q[0])); }); };
 
-if(location.hash.includes('debug')) self.YARA={Sound,get scene(){return document.documentElement.dataset.scene},get S(){return S},get G(){return G},go:n=>go(ALL[n]),ALL,need,set dbg(f){DBG=f},M,fitAll,setWords,size,pack};
+if(location.hash.includes('debug')) self.YARA={Sound,get scene(){return document.documentElement.dataset.scene},get S(){return S},get G(){return G},go:n=>go(ALL[n]),ALL,need,set dbg(f){DBG=f},M,fitAll,setWords,size,pack,words,DAYS,seen,setDays,pages,plainText,PIC,get keep(){return keep},get stops(){return stops},get ready(){return fontsIn},skipText(){ for(const j of stops) seen.add(j); }};
 async function start(){
   setWords(); await fonts();
-  try{ G=new GL(cv); }catch(e){ size(); return Plain.start({M,bytes,say,hush,words,cam:wideCam,date:j=>{ showDate(j); words.date.classList.toggle('on',j>0); }}); }
+  try{ G=new GL(cv); }catch(e){ size(); return Plain.start({M,bytes,say,hush,words,flip,days:async()=>{ while(!fontsIn) await sleep(30); return stops.map(j=>[j,DAYS.get(j)]); },cam:wideCam,date:j=>{ showDate(j); words.date.classList.toggle('on',j>0); }}); }
   G.rects={}; for(const n in M.img) G.rects[n]=M.img[n].r;
   cv.addEventListener('webglcontextlost',e=>{ e.preventDefault(); lost=true; }); cv.addEventListener('webglcontextrestored',()=>{ G.tex={}; G.init(); lost=false; wake(); for(const r of [S.reel,S.old,Open.r]) if(r) r.reset(); need(...({Bow:['parcel'],Open:['opened'],Push:['opened'],Knit:[],Reveal:['base_day','tree','night'],Night:['night','base_day','tree']}[Object.keys(ALL).find(k=>ALL[k]===scene)]||[])); if(scene===Reveal) for(let i=0;i<FULLN;i++) need('full_'+i); });
   size(); bind(); requestAnimationFrame(frame); if(location.hash.includes('skip')){ go(Knit); $('dark').style.opacity=0; } else await first(); Sound.prepare(bytes,M.snd); pack('pull').then(()=>pack('open')).then(()=>pack('knit')).then(()=>pack('end'));

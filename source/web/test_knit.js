@@ -3,7 +3,7 @@ const {chromium}=require('playwright'); const [,,file,out]=process.argv; const f
 (async()=>{ const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}); const p=await b.newPage({viewport:{width:412,height:892},deviceScaleFactor:+(process.env.DPR||1),hasTouch:true,isMobile:true});
  const err=[]; p.on('pageerror',e=>err.push('PAGE '+e.message)); p.on('console',m=>{ if(m.type()!=='log') err.push(m.type()+' '+m.text()); });
  await p.goto('file://'+require('path').resolve(file)+'#debug-skip'); await p.waitForFunction(()=>self.YARA&&YARA.scene==='Knit',null,{timeout:60000});
- await p.evaluate(()=>{ YARA.S.gate=null; YARA.S.t=YARA.S.pos=8; }); await p.waitForFunction(()=>YARA.ALL.Knit.stock(8),null,{timeout:60000}).catch(()=>err.push('stock timeout')); 
+ await p.evaluate(()=>{ YARA.skipText(); YARA.S.t=YARA.S.pos=8; }); await p.waitForFunction(()=>YARA.ALL.Knit.stock(8),null,{timeout:60000}).catch(()=>err.push('stock timeout')); 
  const st=()=>p.evaluate(()=>({t:+YARA.S.t.toFixed(3),pos:+YARA.S.pos.toFixed(3),tex:Object.keys(YARA.G.tex).length,date:document.querySelector('#w-date b:last-child')?.textContent}));
  const shot=async n=>p.screenshot({path:`${out}/${n}.png`});
  const c=await p.context().newCDPSession(p); const touch=(type,x,y)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});

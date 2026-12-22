@@ -25,17 +25,20 @@ def ur(f):
         else: r.append([x,x])
     return ','.join(f'U+{a:X}' if a==b else f'U+{a:X}-{b:X}' for a,b in r)
 font={}
-for k,p in (('zq0','core'),('zq1','font')): b=open(f'fonts/{k}.woff2','rb').read(); font[k]=dict(p=p,o=len(P[p]),n=len(b),u=ur(f'fonts/{k}.woff2')); P[p]+=b
+for k,p in (('zq0','core'),('km','font'),('zq1','font')): b=open(f'fonts/{k}.woff2','rb').read(); font[k]=dict(p=p,o=len(P[p]),n=len(b),u=ur(f'fonts/{k}.woff2')); P[p]+=b
+kao=json.load(open('fonts/km.json',encoding='utf8'))                       # 颜文字 → 它在 km 字体里的那个整块字形
+emo={}                                                          # 较新的表情备一张图，旧系统没有这个字时用
+for f in sorted(glob.glob(W+'emoji/*.webp')): b=open(f,'rb').read(); emo[chr(int(os.path.basename(f)[:-5],16))]=dict(p='font',o=len(P['font']),n=len(b)); P['font']+=b
 snd={}
 for f in sorted(glob.glob(W+'sound/*.mp3')): b=open(f,'rb').read(); k=os.path.splitext(os.path.basename(f))[0]; snd[k]=dict(p='snd',o=len(P['snd']),n=len(b)); P['snd']+=b
-M=dict(img=img,packs={k:[len(v),max(1,-(-len(v)//PART))] for k,v in P.items()},pull=pull,pullN=min(info['n'],len(pull)),pullD=[round(x,3) for x in info['d'][:info['n']]],open=opn,font=font,snd=snd)
+M=dict(img=img,packs={k:[len(v),max(1,-(-len(v)//PART))] for k,v in P.items()},pull=pull,pullN=min(info['n'],len(pull)),pullD=[round(x,3) for x in info['d'][:info['n']]],open=opn,font=font,snd=snd,kao=kao,emo=emo)
 def pk(n):
     o=[]
     for k in range(M['packs'][n][1]):
         s=base64.b64encode(bytes(P[n][k*PART:(k+1)*PART])).decode(); o.append(f'<script type="text/plain" id="p-{n}-{k}">\n'+'\n'.join(s[i:i+8000] for i in range(0,len(s),8000))+'\n</script>')
     return '\n'.join(o)
 strip=lambda s: s.strip()
-code='const MANIFEST='+json.dumps(M,separators=(',',':'))+';\n'+'\n'.join(strip(rd(f)) for f in('gl.js','knit.js','sound.js','plain.js','app.js'))
+code='const MANIFEST='+json.dumps(M,separators=(',',':'))+';\n'+'\n'.join(strip(rd(f)) for f in('gl.js','knit.js','sound.js','text.js','plain.js','app.js'))
 h=rd('index.src.html'); rep=lambda h,k,v: h.replace(k,v,1)
 h=rep(h,'/*{{CONFIG}}*/',strip(rd('config.js'))); h=rep(h,'/*{{STYLE}}*/',strip(rd('style.css'))); h=rep(h,'<!--{{PACK core}}-->',pk('core')); h=rep(h,'/*{{CODE}}*/',code); h=rep(h,'<!--{{PACKS}}-->','\n'.join(pk(n) for n in order if n!='core')+'\n<i hidden></i>')
 os.makedirs(os.path.dirname(out) or '.',exist_ok=True); open(out,'w',encoding='utf8').write(h)
