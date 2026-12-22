@@ -103,7 +103,8 @@ const Push={ // 推近到织针
   update(dt){ if(!S.go&&this.warm()) S.go=true; S.t=S.go?S.t+dt:Math.min(S.t+dt,.15); if(S.t>.6&&S.old){ S.old.end(); S.old=null; } if(S.t>2.75) go(Knit); },
   draw(){ const k=ease5(clamp((S.t-.15)/2.5,0,1)), a=wideCam('bow'), b=closeCam(0); G.cam=lerpCam(a,b,k); G.light=lightMix(NOL,CLOSE,k); G.begin(); S.in=Math.min(1,(S.in||0)+.05); if(S.end&&S.old&&S.in<1) G.draw(S.end); G.draw('opened',{a:S.end?S.in:1}); const q=1-ss(13.5,21,G.cam.w); if(q>0) drawClose(q); }
 };
-function drawClose(q){ G.draw('linen_a',{a:q,f:[.5,.5,0,.5]}); G.draw('linen_b',{a:q,f:[.5,.5,.5,0]}); G.draw('strip_00b',{a:q,f:[.5,.5,.3,.45],clip:[4.4,-99,15.6,99]}); drawHang(G,{a:q,tug:0}); G.draw('hitch',{sprite:1,a:q}); }
+/* 换成近景高清图：先把线和线圈叠上去，再在它们底下换布和针，这样中途不会发灰 */
+function drawClose(q){ const top=ss(0,.35,q), under=ss(.30,1,q), y0=-1.6, y1=2.42; if(under>0){ for(const n of ['linen_a','linen_b']){ G.draw(n,{a:under,clip:[4.2,y1-.45,15.8,99],f:[0,0,.45,0]}); G.draw(n,{a:under,clip:[4.2,-99,15.8,y0+.3],f:[0,0,0,.3]}); } G.draw('strip_00b',{a:under,f:[.5,.5,.3,.45]}); } drawHang(G,{a:top,sh:under,tug:0}); G.draw('hitch',{sprite:1,a:top}); }
 
 const PXROW=()=>clamp(H*.098,66,104);               // 滑多少像素织一行
 const Knit={

@@ -61,7 +61,7 @@ def shade(name,src,dx=.20,dy=-.26,blur=.085,step=4):
 def patch(name,src,clean,q=74,box=None,thr=4.5,grow=3,fade=None):
     """only the part of a picture that differs from the clean plate, with a soft edge"""
     if src not in S or clean not in S or not fresh(name,src,clean): return
-    a=grade(load(src)[0]); r=S[src]; b,_=plate(clean,r,a.shape)
+    a=grade(load(src)[0]); b,r=plate(clean,S[src],a)
     if box: a,r2=crop(a,r,box); b,_=crop(b,r,box); r=r2
     d=np.abs(a-b).max(2)*255; k=gf(d,1.3)>thr; lb,n=label(k)
     if n: sz=ndsum(k,lb,np.arange(1,n+1)); k=np.isin(lb,np.nonzero(sz>90)[0]+1)
@@ -73,9 +73,17 @@ def patch(name,src,clean,q=74,box=None,thr=4.5,grow=3,fade=None):
     t,bm,l,rt=ys.min(),ys.max()+1,xs.min(),xs.max()+1; px=(r[2]-r[0])/a.shape[1]; a=a[t:bm,l:rt]; al=al[t:bm,l:rt]; r=[r[0]+l*px,r[3]-bm*px,r[0]+rt*px,r[3]-t*px]
     save(name,np.where(al[...,None]>0,a,0),al,q=q,aq=80); note(name,r,1)
 _pl={}
-def plate(clean,r,shape):
+def plate(clean,r,a):
+    """the matching part of the clean plate. The renderer may round a crop by one pixel, so find the exact place by comparing the background"""
     if clean not in _pl: _pl[clean]=grade(load(clean)[0])
-    return crop(_pl[clean],S[clean],r)
+    P=_pl[clean]; R=S[clean]; H,W=P.shape[:2]; h,w=a.shape[:2]; px=(R[2]-R[0])/W; l0,t0=int(round((r[0]-R[0])/px)),int(round((R[3]-r[3])/px)); best=None
+    for dx in (0,-1,1):
+        for dy in (0,-1,1):
+            l,t=l0+dx,t0+dy
+            if l<0 or t<0 or l+w>W or t+h>H: continue
+            q=float(np.percentile(np.abs(a-P[t:t+h,l:l+w]).max(2),35))
+            if best is None or q<best[0]-1e-6: best=(q,l,t)
+    q,l,t=best; return P[t:t+h,l:l+w],[R[0]+l*px,R[3]-(t+h)*px,R[0]+(l+w)*px,R[3]-t*px]
 def main():
     global S; S=shots(); os.makedirs(DST,exist_ok=True)
     # close-up: rows, finished rows, bare linen, needles, yarn

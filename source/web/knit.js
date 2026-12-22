@@ -18,9 +18,9 @@ function drawFull(G,o={}){ let ok=true; const R=[]; for(let i=0;i<FULLN;i++) R.p
 /* 拆下来的线垂着的位置，和开场渲染用的是同一个公式（render/sim_path.py） */
 const hangX=Y=>{ const e=.5-Y; return 10.04+.40*Math.sin(.40*e)*ss(.5,6,e)*Math.exp(-Math.max(e,0)/30); };
 /* 垂线：tug 是往下拽的量；dx 是整根往左带的量 */
-function drawHang(G,{tug=0,dx=0,lag=0,time=0,a=1,low=-25}={}){
+function drawHang(G,{tug=0,dx=0,lag=0,time=0,a=1,sh=a,low=-25}={}){
   const p=[]; for(let y=.12;y>low-1;y-=.55){ const e=.5-y, k=ss(0,5,e); const slack=1-.62*clamp(tug,0,1); p.push([10.04+(hangX(y)-10.04)*slack+dx*mix(1,1-lag,ss(0,9,e))+Math.sin(time*.9+y*.4)*.035*k*(1-clamp(tug,0,1)),y]); }
-  G.shadow(p,.26,{a:.76*a,ea:.5});
+  if(sh>0) G.shadow(p,.26,{a:.76*sh,ea:.5});
   G.ribbon('strand_l',p,{vertical:1,wa:.75,wb:.75,c:1.2,s0:.5-.45*clamp(tug,0,1),a});
 }
 function drawStart(G,t,o){ // 线搭在裸针上；往下滑时先把它带到左端
