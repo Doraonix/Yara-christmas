@@ -2,7 +2,7 @@
 import json,os,re,sys,base64,glob
 import numpy as np
 W='web/'; A=os.environ.get('YARA_ASSETS',W+'assets/'); D=os.path.dirname(os.path.abspath(__file__)); os.chdir(D)
-out=sys.argv[1] if len(sys.argv)>1 else '../dist/Yara.html'; tmp=os.environ.get('YARA_TMP','/tmp/claude-0/s/871220695623/scratchpad/')
+out=sys.argv[1] if len(sys.argv)>1 else '../dist/Yara.html'
 meta=json.load(open(A+'meta.json')); rd=lambda f: open(W+f,encoding='utf8').read()
 img={k:dict(v) for k,v in meta.items() if not k.startswith('_') and os.path.exists(A+k+'.webp')}
 pull=sorted(k for k in img if re.fullmatch(r'pull_\d+',k)); opn=sorted(k for k in img if re.fullmatch(r'open_\d+',k))

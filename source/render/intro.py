@@ -1,6 +1,7 @@
 """开场：亚麻布包裹。布的每个点都有自己在「完全铺平」时的位置（就是样图那块布），折起来、滚开都只是把它搬过去，
 所以最后一帧和后面织毛线时的布完全一致。"""
 from gift import *
+import os
 KX,KY=11.0,5.6                       # centre of the bow
 HX,HY0,HY1=11.0,-6.9,18.1            # parcel: x = KX±HX, y = HY0..HY1
 SIDE=9.4; TOPL,BOTL=19.6,18.3        # lengths of the flaps
@@ -67,14 +68,14 @@ def mat_linen_uv():
 def add_parcel(mat,prev=None,**st):
     U,V,X,Y,Z=cloth_state(**st); o=mesh_grid('parcel',X,Y,Z,mat); at=o.data.attributes.new('flat','FLOAT_VECTOR','POINT'); at.data.foreach_set('vector',np.stack([U,V,U*0],-1).astype(np.float32).ravel()); return o
 def mat_table():
-    m=bpy.data.materials.new('table'); t=NT(m); tc=t.n('ShaderNodeTexCoord').outputs['Object']
-    mp=t.n('ShaderNodeMapping',{'Vector':tc,'Rotation':(0,0,math.radians(91.)),'Scale':(.020,.30,.3)}).outputs[0]
-    w=t.n('ShaderNodeTexNoise',{'Vector':mp,'Scale':2.4,'Detail':8.,'Roughness':.62,'Distortion':.9}).outputs[0]
-    mp2=t.n('ShaderNodeMapping',{'Vector':tc,'Rotation':(0,0,math.radians(91.)),'Scale':(.10,3.2,3.2)}).outputs[0]
-    f=t.n('ShaderNodeTexNoise',{'Vector':mp2,'Scale':3.,'Detail':5.,'Roughness':.7}).outputs[0]
-    c=t.ramp(w,[(.28,(.0072,.0045,.0031)),(.50,(.0140,.0086,.0056)),(.72,(.0225,.0138,.0086))]); c=t.mixrgb(.6,c,t.ramp(f,[(.35,(.35,.35,.35)),(.55,(1,1,1))]),'MULTIPLY')
-    b=t.n('ShaderNodeBump',{'Height':f,'Strength':.22,'Distance':.05}).outputs[0]
-    t.out(t.n('ShaderNodeBsdfPrincipled',{'Base Color':c,'Roughness':.82,'Normal':b,'Specular IOR Level':.10}).outputs[0]); return m
+    import wood
+    if not os.path.exists(OUT+'wood_c.png'): wood.make()
+    m=bpy.data.materials.new('table'); t=NT(m); tc=t.n('ShaderNodeTexCoord').outputs['Object']; w,h=wood.X1-wood.X0,wood.Y1-wood.Y0
+    mp=t.n('ShaderNodeMapping',{'Vector':tc,'Location':(-wood.X0/w,-wood.Y0/h,0),'Scale':(1/w,1/h,1)}).outputs[0]
+    def img(f,cs): nd=t.n('ShaderNodeTexImage',{'Vector':mp}); nd.image=bpy.data.images.load(OUT+f,check_existing=True); nd.image.colorspace_settings.name=cs; nd.interpolation='Cubic'; nd.extension='EXTEND'; return nd.outputs[0]
+    c=t.mixrgb(1.,img('wood_c.png','sRGB'),(.05,.05,.05,1),'MULTIPLY'); hi=img('wood_h.png','Non-Color')
+    b=t.n('ShaderNodeBump',{'Height':hi,'Strength':.34,'Distance':.026}).outputs[0]
+    t.out(t.n('ShaderNodeBsdfPrincipled',{'Base Color':c,'Roughness':.60,'Normal':b,'Specular IOR Level':.11}).outputs[0]); return m
 def add_table():
     X,Y=np.meshgrid(np.linspace(-60,80,3),np.linspace(-80,90,3),indexing='ij'); return mesh_grid('table',X,Y,X*0+TZ,mat_table(),smooth=False)
 _top=None

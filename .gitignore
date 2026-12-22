@@ -4,3 +4,6 @@ source/render/out/
 source/**/tmp/
 *.blend
 *.blend1
+source/render/sim/*.so
+source/render/sim/*.npy
+source/render/sim/*.png

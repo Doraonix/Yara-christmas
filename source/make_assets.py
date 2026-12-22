@@ -46,6 +46,10 @@ def plain(name,src=None,q=80,box=None,m=0):
 def sprite(name,q=88):
     if name not in S or not fresh(name,name): return
     a,al=load(name); g=grade(np.where(al[...,None]>0,a,0)); save(name,g,al,q=q); note(name,S[name],1)
+def mask(name):
+    """which pixels are yarn lying in front of the needle"""
+    if name not in S or not fresh(name,name): return
+    al=load(name)[1]; save(name,np.repeat(al[...,None],3,2).astype(np.float32),q=62); note(name,S[name])
 def shade(name,src,dx=.20,dy=-.26,blur=.085,step=4):
     """soft contact shadow of a needle tip: its outline moved away from the lamp and blurred"""
     if src not in S or not fresh(name,src): return
@@ -77,6 +81,7 @@ def main():
     # close-up: rows, finished rows, bare linen, needles, yarn
     for j in range(1,40):
         n=f'strip_{j:02d}'; yb=(j-1)*.72; plain(n,q=79,box=(4.4,yb-1.15 if j>2 else yb-2.6,15.6,yb+2.6))
+    for j in range(1,41): mask(f'mask_{j:02d}')
     plain('strip_00',q=80,box=(4.4,-1.6,15.6,2.42)); plain('strip_00b',q=80,box=(4.4,-1.6,15.6,2.42))
     for i in range(6): plain(f'full_{i}',q=78,m=1)
     if all(f'full_{i}' in S for i in (4,5)) and fresh('strip_40','full_4','full_5'):

@@ -1,0 +1,12 @@
+// 第 6 行逐帧记录：node test_hold.js 页面.html
+const {chromium}=require('playwright'); const file=process.argv[2];
+(async()=>{ const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}); const p=await b.newPage({viewport:{width:412,height:892},deviceScaleFactor:1,hasTouch:true,isMobile:true}); const err=[]; p.on('pageerror',e=>err.push(e.message));
+ await p.goto('file://'+require('path').resolve(file)+'#debug-skip'); await p.waitForFunction(()=>self.YARA&&YARA.scene==='Knit'&&YARA.G.tex.strip_00b,null,{timeout:60000});
+ await p.evaluate(()=>{ self.LOG=[]; const w=document.querySelector('#w-row6'); (function f(){ const l=w.querySelector('*')||w; LOG.push([performance.now()/1000,YARA.S.t,YARA.S.gate,Math.min(+getComputedStyle(w).opacity,+getComputedStyle(l).opacity),document.querySelector('#w-date b:last-child')?.textContent,YARA.S.sway]); requestAnimationFrame(f); })(); });
+ const c=await p.context().newCDPSession(p); const touch=(type,x,y)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+ const swipe=async()=>{ await touch('touchStart',206,250); for(let i=1;i<=8;i++){ await touch('touchMove',206,250+56*i); await p.waitForTimeout(12); } await touch('touchEnd'); };
+ const t0=Date.now(); while(Date.now()-t0<14000){ await swipe(); await p.waitForTimeout(180); }                                          // 一直不停地快滑
+ const L=await p.evaluate(()=>LOG); const at=f=>{ const r=L.find(f); return r?r[0]:NaN; }; const a=at(r=>r[1]>4.9), g=at(r=>r[1]>=5.985), o=at(r=>r[1]>6.02), h=at(r=>r[1]>7.02);
+ console.log('row 5 to 6 takes',(g-a).toFixed(2),'s; stays at 6 for',(o-g).toFixed(2),'s; row 7 done after',(h-o).toFixed(2),'s');
+ const full=L.filter(r=>r[3]>.9), vis=L.filter(r=>r[3]>.05); console.log('sentence: starts at t='+vis[0][1].toFixed(2),'fully visible for',(full[full.length-1][0]-full[0][0]).toFixed(2),'s, gone at t='+vis[vis.length-1][1].toFixed(2));
+ console.log('dates while the sentence is fully visible:',[...new Set(full.map(r=>r[4]))].join(' '),'; largest sway in the hold',Math.max(...L.filter(r=>r[0]>g&&r[0]<o).map(r=>Math.abs(r[5]))).toFixed(2),'; final t',L[L.length-1][1].toFixed(1),'; frames',L.length,'errors',err.length); await b.close(); })();

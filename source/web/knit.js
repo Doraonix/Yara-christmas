@@ -10,7 +10,7 @@ function front(f){ const p=[[0,-1.2],[.10,4.2],[.90,15.8],[1,23.2]]; for(let i=1
 function knitState(t){ const j=clamp(Math.floor(t+1e-6),0,39), f=clamp(t-j,0,1), dir=(j+1)%2?1:-1, xr=front(f); const x=dir>0?xr:22-xr;
   const c=Math.floor(x), q=x-c, step=c+ss(.36,.64,q); return {j,f,dir,x,cut:step,q}; }
 function catmull(p,n){ const o=[],m=p.length; for(let i=0;i<m-1;i++){ const a=p[Math.max(0,i-1)],b=p[i],c=p[i+1],d=p[Math.min(m-1,i+2)]; for(let k=0;k<n;k++){ const t=k/n,t2=t*t,t3=t2*t; o.push([0,1].map(q=>.5*(2*b[q]+(c[q]-a[q])*t+(2*a[q]-5*b[q]+4*c[q]-d[q])*t2+(3*b[q]-a[q]-3*c[q]+d[q])*t3))); } } o.push(p[m-1].slice(0,2)); return o; }
-const S2=n=>'strip_'+String(n).padStart(2,'0');
+const S2=n=>'strip_'+String(n).padStart(2,'0'), MK=n=>'mask_'+String(n).padStart(2,'0');
 const FULLN=6;
 function drawFull(G,o={}){ let ok=true; const R=[]; for(let i=0;i<FULLN;i++) R.push(G.rects['full_'+i]);
   for(let i=0;i<FULLN;i++){ const r=R[i]; if(!r) continue; let y0=i&&R[i-1]?(r[1]+R[i-1][3])/2:r[1], y1=i<FULLN-1&&R[i+1]?(r[3]+R[i+1][1])/2:r[3]; const c=o.clip||[-99,-99,99,99]; const q=[Math.max(c[0],r[0]),Math.max(c[1],y0),Math.min(c[2],r[2]),Math.min(c[3],y1)]; if(q[1]>=q[3]) continue;
@@ -44,14 +44,15 @@ function drawKnit(G,t,o={}){
 /* 两根针尖：一根带着新的一行，一根退出旧的一行。针几乎贴着织片，所以影子又近又软 */
 function needles(G,s,sway,strand){
   const {j,dir,q}=s, yB=K.ny(j+1), yA=K.ny(j), cut=s.cut, x=mix(s.x,cut,.5), w=Math.sin(q*Math.PI*2), dip=Math.sin(q*Math.PI), b0=tone(j), b1=tone(j+1);
-  // 朝左的针尖：右边紧挨着第一个线圈，一直盖到线圈前；朝右的针尖：左边最后一个线圈的影子落在针上
-  const tip=(nm,at,rot,b)=>{ const L=nm==='l', sh=G.tex['shade_'+nm], y=at[1]; if(sh) G.draw('shade_'+nm,{sprite:1,at,rot,a:.62,clip:L?[-99,-99,cut+.40,99]:[cut-.10,-99,99,99],f:L?[0,.30,0,0]:[.34,0,0,0]});
-    G.draw('tip_'+nm,{sprite:1,c:b,at,rot,clip:L?[-99,-99,cut+.40,99]:[cut-.10,-99,99,99],f:L?[0,.10,0,0]:[.16,0,0,0],shade:L?null:[cut-.05,cut+.52,.46]}); };
+  // 针穿在线圈里：朝左的针尖右边是第一个线圈，朝右的针尖左边是最后一个线圈；针尖伸到那个线圈正后方才淡出，线圈用遮罩挡在前面
+  const tip=(nm,at,rot,b,r)=>{ const L=nm==='l', sh=G.tex['shade_'+nm], mk=MK(r), on=!!G.tex[mk], c=(L?Math.ceil(cut-.64):Math.floor(cut-.64))+.64, e=on?(L?c+.17:c-.17):(L?cut+.40:cut-.10), w=on?.34:.12;
+    const o={sprite:1,at,rot,clip:L?[-99,-99,e,99]:[e,-99,99,99],f:L?[0,w,0,0]:[w,0,0,0],k:on?{tex:mk,cut,side:L?-1:1}:null};
+    if(sh) G.draw('shade_'+nm,{...o,a:.62,k:o.k&&{...o.k,soft:1}}); G.draw('tip_'+nm,{...o,c:b,shade:L?null:[c+.22,c+.80,.46]}); };
   const cy=14.915; // 小图里针的中心高度
   const ax=x-dir*1.55, bx=x+dir*(2.05+.12*w);
-  tip(dir>0?'l':'r',[ax-11,yA-cy],[x+dir*.6,yA,dir*.012*w],b0);
+  tip(dir>0?'l':'r',[ax-11,yA-cy],[x+dir*.6,yA,dir*.012*w],b0,j);
   yarn(G,x,yB,dir,sway,strand,b1);
-  tip(dir>0?'r':'l',[bx-11,yB-cy],[x-dir*.4,yB,-dir*(.03*dip+.012)],b1);
+  tip(dir>0?'r':'l',[bx-11,yB-cy],[x-dir*.4,yB,-dir*(.03*dip+.012)],b1,j+1);
 }
 /* 工作线：从左边过来，搭到针尖上 */
 function yarn(G,x,yB,dir,sway,a,b){

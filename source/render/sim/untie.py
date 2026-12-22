@@ -1,5 +1,5 @@
 from bow import *
-SC='/tmp/claude-0/s/871220695623/scratchpad/'
+SC=os.path.join(os.path.dirname(os.path.abspath(__file__)),'')   # 结果 untie.npz 就放在这个文件夹里
 def rest():
     s=Sim(); na=s.na; x0=s.x.copy(); fr=[]
     ub=int(np.argmin(np.where((s.rope==1)&(x0[:,0]<0),x0[:,1],9)))                 # the little turn below the edge of the cloth, where this end leads inside

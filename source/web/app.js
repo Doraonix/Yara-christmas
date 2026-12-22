@@ -97,7 +97,7 @@ const Open={ // 布打开
   draw(){ G.cam=wideCam('bow'); G.begin(); const i=Math.min(M.open.length-1,Math.floor(S.t)); if(S.old&&S.t<3){ G.draw('parcel'); G.pair(S.last,S.last,0); } let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(a){ G.draw(a,{a:S.old&&S.t<3?clamp((S.t+1)/3,0,1):1}); S.end=a; } }
 };
 const Push={ // 推近到织针
-  list:['linen_a','linen_b','strip_00','strip_00b','hitch','strand_l','tip_l','tip_r','shade_l','shade_r','strand_h','strip_01','strip_02','full_0','full_1'],
+  list:['linen_a','linen_b','strip_00','strip_00b','hitch','strand_l','tip_l','tip_r','shade_l','shade_r','strand_h','strip_01','strip_02','mask_01','mask_02','full_0','full_1'],
   warm(){ return need(...this.list); },
   enter(prev){ S={t:0,old:prev&&prev.reel,end:prev&&prev.end,go:false}; },
   update(dt){ if(!S.go&&this.warm()) S.go=true; S.t=S.go?S.t+dt:Math.min(S.t+dt,.15); if(S.t>.6&&S.old){ S.old.end(); S.old=null; } if(S.t>2.75) go(Knit); },
@@ -116,24 +116,24 @@ const Knit={
     if(s.gate!=null&&s.pos>s.gate){ s.pos=s.gate; s.v=Math.min(0,s.v); }
     s.pos=clamp(clamp(s.pos,s.t-3.2,s.t+3.2),T0,40);
     // 画面跟着手走，但不快过眼睛，也不快过素材；织到金线那一行时放慢
-    const vmax=(s.t>4.9&&s.t<6&&s.gate!=null)?2.1:9; let n=s.t+clamp((s.pos-s.t)*(1-Math.exp(-dt/.075)),-vmax*dt,vmax*dt); if(Math.abs(s.pos-n)<.002) n=s.pos;
+    const vmax=(s.t>4.9&&s.t<6&&s.gate!=null)?2.1:(s.rest>0?1.5:9); s.rest=Math.max(0,(s.rest||0)-dt); let n=s.t+clamp((s.pos-s.t)*(1-Math.exp(-dt/.075)),-vmax*dt,vmax*dt); if(Math.abs(s.pos-n)<.002) n=s.pos;
     if(!this.stock(n)){ n=s.t; s.pos+=(s.t-s.pos)*.15; } const sp=(n-s.t)/Math.max(dt,.001); s.t=n; s.sp=(s.sp||0)+(sp-(s.sp||0))*(1-Math.exp(-dt/.08));
     s.sway+=(clamp(s.sp*.12,-1,1)-s.sway)*(1-Math.exp(-dt/.18));
     const row=Math.floor(s.t+1e-4); if(row!==s.row){ if(row>s.row) Sound.row(row,s.sp); s.row=row; } Sound.knit(Math.min(1,Math.abs(s.sp)/6),s.t);
     // 日期和第 6 行的话
-    showDate(s.t<=.02?0:Math.min(40,Math.ceil(s.t-1e-3))); words.date.classList.toggle('on',s.t>.02);
-    if(s.gate!=null&&s.t>=5.985){ s.gateT+=dt; if(s.gateT>.15) say('row6'); if(s.gateT>2.9) s.gate=null; } if(s.gate==null){ if(s.t>5.9&&s.t<7.02) say('row6'); else hush('row6'); }
+    showDate(s.t<=.02?0:clamp(Math.ceil(s.t-.45),1,40)); words.date.classList.toggle('on',s.t>.02);
+    if(s.gate!=null&&s.t>=5.985){ s.gateT+=dt; if(s.gateT>.15) say('row6'); if(s.gateT>3.8) s.gate=null; } if(s.gate==null){ if(s.t>5.9&&s.t<6.12) say('row6'); else { if(s.t<6.4&&words.row6.classList.contains('on')) s.rest=.55; hush('row6'); } }
     // 还没动手，或者停太久：线往下轻轻一坠
     const wait=s.t<=T0+.001?1.0:7; if(s.idle>wait&&!(s.gate!=null&&s.t>5.9)){ const c=(s.idle-wait)%3.0; s.hint=ss(0,.5,c)*(1-ss(.62,1.5,c)); } else s.hint*=Math.exp(-dt/.15);
     const st=knitState(Math.max(0,s.t)); const px=s.t>0&&st.f>0&&st.f<1?10+clamp((st.x-10)/6,-1,1)*.55:10; s.px+=(px-s.px)*(1-Math.exp(-dt/.35));
     if(s.t>1&&Math.abs(s.sp)<.2&&s.idle>.4&&!busy.size) for(let i=0;i<FULLN;i++) if(!G.tex['full_'+i]){ need('full_'+i); break; }
     if(s.t>=39.999&&need('base_day','full_0','full_1','full_2','full_3','full_4','full_5')) go(Reveal); else if(s.t>28) need('base_day','full_0','full_1','full_2','full_3','full_4','full_5'); },
-  stock(t){ const j=clamp(Math.floor(t),0,39); let ok=need('linen_a','linen_b','tip_l','tip_r','shade_l','shade_r','strand_h'); for(let k=j;k<=j+1;k++) if(k>=1&&!need(S2(k))) ok=false; if(t<0&&!need('strip_00b','hitch','strand_l')) ok=false; if(t<1&&!need('strip_00b')) ok=false; for(let k=j+2;k<=Math.min(40,j+5);k++) need(S2(k)); for(let k=j-1;k>=Math.max(1,j-2);k--) need(S2(k));
-    for(const n in G.tex) if(/^strip_\d\d$/.test(n)){ const k=+n.slice(6); if(k<j-5||k>j+8) drop(n); } if(t>3) drop('strip_00','hitch','strand_l');
+  stock(t){ const j=clamp(Math.floor(t),0,39); let ok=need('linen_a','linen_b','tip_l','tip_r','shade_l','shade_r','strand_h'); for(let k=j;k<=j+1;k++) if(k>=1&&!need(S2(k),MK(k))) ok=false; if(t<0&&!need('strip_00b','hitch','strand_l')) ok=false; if(t<1&&!need('strip_00b')) ok=false; for(let k=j+2;k<=Math.min(40,j+5);k++) need(S2(k),MK(k)); for(let k=j-1;k>=Math.max(1,j-2);k--) need(S2(k),MK(k));
+    for(const n in G.tex) if(/^(strip|mask)_\d\d$/.test(n)){ const k=+n.slice(-2); if(k<j-5||k>j+8) drop(n); } if(t>3) drop('strip_00','hitch','strand_l');
     const yn=K.ny(Math.max(0,t)), lo=yn-10*asp*.62-1.5, hi=yn+1; for(let i=0;i<FULLN;i++){ const r=G.rects['full_'+i]; if(!r) continue; if(r[1]<hi+3&&r[3]>lo){ const g=need('full_'+i); if(!g&&r[1]<hi) ok=false; } } return ok; },
   down(){ S.v=0; S.tapTo=null; S.p0=S.pos; S.hist=[]; },
   move(dx,dy,e){ const s=S; if(!s.ax){ if(Math.hypot(P.x-P.x0,P.y-P.y0)<6) return; s.ax=Math.abs(P.x-P.x0)>Math.abs(P.y-P.y0)*1.3?'x':'y'; }
-    const d=s.ax==='x'?dx:dy; if(!s.dir&&Math.abs(d)>.5) s.dir=Math.sign(d); if(!s.dir) return; const r=d*s.dir/PXROW(); s.pos=clamp(s.pos+r,T0,40); if(Math.abs(r)>.004) s.last=Math.sign(r); s.hist.push([now(),r]); if(s.hist.length>12) s.hist.shift(); if(s.t<=T0+.01&&s.pos<=T0) { s.dir=0; } },
+    const d=s.ax==='x'?dx:dy; if(!s.dir&&Math.abs(d)>.5) s.dir=Math.sign(d); if(!s.dir) return; const r=d*s.dir/PXROW(); if(s.gate!=null&&s.t>5.9) s.sway=clamp(s.sway+r*.5,-1,1); s.pos=clamp(s.pos+r,T0,40); if(Math.abs(r)>.004) s.last=Math.sign(r); s.hist.push([now(),r]); if(s.hist.length>12) s.hist.shift(); if(s.t<=T0+.01&&s.pos<=T0) { s.dir=0; } },
   up(tap){ const s=S; s.ax=null; if(tap){ s.last=1; s.tapTo=Math.min(40,s.pos<0?1:Math.floor(s.pos+.02)+1); return; } const t=now(); let v=0; const h=(s.hist||[]).filter(a=>t-a[0]<.11); if(h.length>1){ const span=Math.max(.03,t-h[0][0]); v=h.reduce((a,b)=>a+b[1],0)/span; } s.v=clamp(v,-13,13); },
   wheel(d){ const s=S; s.idle=0; s.tapTo=null; s.dir=s.dir||1; s.last=Math.sign(d); s.pos=clamp(s.pos+d/150,T0,40); s.v=0; },
   step(n){ const s=S; s.idle=0; s.last=Math.sign(n); s.v=0; if(n>0) s.tapTo=Math.min(40,s.pos<0?1:Math.floor(s.pos+.02)+1); else { s.tapTo=null; s.pos=Math.max(T0,Math.ceil(s.pos-.02)-1); } },
@@ -143,14 +143,14 @@ const Knit={
 const Reveal={
   back:[.55,4.35], fill:[6.2,9.2],
   enter(prev){ S={t:0,px:prev.px,said:0}; words.date.classList.remove('on'); showDate(0); hush('row6'); need('tree','night'); Sound.reveal(); },
-  update(dt){ const p=S.t; S.t+=dt; if(S.t>this.fill[0]&&!need('tree')) S.t=Math.min(S.t,this.fill[0]); if(p<this.fill[0]&&S.t>=this.fill[0]) Sound.fill(); if(S.t>this.back[1]) { drop('linen_a','linen_b','tip_l','tip_r','shade_l','shade_r','strand_h'); for(let k=30;k<=40;k++) drop(S2(k)); }
+  update(dt){ const p=S.t; S.t+=dt; if(S.t>this.fill[0]&&!need('tree')) S.t=Math.min(S.t,this.fill[0]); if(p<this.fill[0]&&S.t>=this.fill[0]) Sound.fill(); if(S.t>this.back[1]) { drop('linen_a','linen_b','tip_l','tip_r','shade_l','shade_r','strand_h'); for(let k=30;k<=40;k++) drop(S2(k),MK(k)); }
     if(S.t>this.fill[1]+.35&&!S.said){ S.said=1; say('surprise'); $('shade').style.opacity=1; } if(S.t>this.fill[1]+7.2) this.next(); },
   up(){ if(S.t>this.fill[1]+2.6) this.next(); },
   next(){ if(need('night')) go(Night); },
   draw(){ const k=ease5((S.t-this.back[0])/(this.back[1]-this.back[0])), a=closeCam(40,S.px), b=wideCam('knit'); G.cam=lerpCam(a,b,k); G.light=lightMix(CLOSE,NOL,k); G.begin(); G.draw('base_day'); const q=1-ss(11,15,G.cam.w); if(q>0){ G.draw('linen_a',{a:q}); G.draw('linen_b',{a:q}); } drawPiece(1-ss(this.back[1]-.5,this.back[1]+.5,S.t)); treeFill((S.t-this.fill[0])/(this.fill[1]-this.fill[0])); }
 };
 const drawPiece=a=>{ if(a>0) drawFull(G,{f:[.3,.3,.4,.5],top:.5,a}); };   // 近景用的高清织片；拉远停稳后让位给按全景尺寸直接渲染的那张
-function treeFill(p){ if(p<=0) return; G.warp=[K.W0,K.W1,99,0]; if(p>=1.15) G.draw('tree',{}); else G.draw('tree',{g:[4.32,.72,p*31,1]}); }
+function treeFill(p){ if(p<=0) return; G.warp=[K.W0,K.W1,99,0]; if(p>=1.15) G.draw('tree',{}); else G.draw('tree',{g:[4.42,.72,p*32,1]}); }
 const Night={
   enter(){ S={t:0,n:0}; hush('surprise'); Sound.night(); },
   update(dt){ S.t+=dt; const at=[3.6,6.6,10.0]; const ps=words.ending.querySelectorAll('.p'); for(let i=0;i<ps.length;i++) if(S.t>(at[i]!=null?at[i]:10+3*(i-2))) ps[i].classList.add('on'); const end=ps.length>3?10+3*(ps.length-3):10; if(S.t>end+4.5&&!S.bye) $('again').classList.add('on'); for(let i=0;i<FULLN;i++) drop('full_'+i); if(S.t>6.2) drop('base_day','tree'); if(S.t>40) S.still=true; },

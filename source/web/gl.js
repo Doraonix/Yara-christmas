@@ -2,10 +2,10 @@
 const HEAD=`#version 300 es
 precision highp float; precision highp sampler2D;`;
 const VS=HEAD+`
-layout(location=0) in vec2 a; uniform vec4 uCam; uniform vec4 uR; uniform vec4 uX; out vec2 vP; out vec2 vS;
+layout(location=0) in vec2 a; uniform vec4 uCam; uniform vec4 uR; uniform vec4 uX; out vec2 vP; out vec2 vS; out vec2 vQ;
 void main(){ vec2 p=mix(uR.xy,uR.zw,a); vP=p; vec2 q=p;
   q=vec2(uX.x+(q.x-uX.x)*cos(uX.w)-(q.y-uX.y)*sin(uX.w), uX.y+(q.x-uX.x)*sin(uX.w)+(q.y-uX.y)*cos(uX.w));
-  vec2 c=(q-uCam.xy)*uCam.zw; vS=c*.5+.5; gl_Position=vec4(c,0.,1.); }`;
+  vQ=q; vec2 c=(q-uCam.xy)*uCam.zw; vS=c*.5+.5; gl_Position=vec4(c,0.,1.); }`;
 /* 统一的光：越靠下越暗一点，结尾时整体收暗；加极轻的抖动避免暗部断层 */
 const LIGHT=`
 uniform vec4 uL; uniform vec4 uL2; in vec2 vS;
@@ -13,7 +13,7 @@ float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); retur
 float lum(){ float v=1.-uL.x*smoothstep(uL.y,-.05,vS.y); v*=1.-uL.z*smoothstep(uL.w,1.05,vS.y); vec2 d=(vS-uL2.xy)*vec2(1.,1.25); return v*mix(1.,mix(.0,1.,exp(-dot(d,d)*uL2.w)),uL2.z); }
 vec3 lit(vec3 c){ return c*lum(); }`;
 const FS_TEX=HEAD+LIGHT+`
-in vec2 vP; out vec4 o; uniform sampler2D uT; uniform vec4 uR,uUV,uF,uM; uniform vec4 uC; uniform vec4 uW,uN,uG; uniform vec3 uS; uniform float uB,uOp;
+in vec2 vP; in vec2 vQ; out vec4 o; uniform sampler2D uT,uK; uniform vec4 uKR,uKM; uniform vec4 uR,uUV,uF,uM; uniform vec4 uC; uniform vec4 uW,uN,uG; uniform vec3 uS; uniform float uB,uOp;
 /* 手织的轻微歪斜：分界线沿着这一列针脚的真实位置走 */
 float warp(vec2 p){ return .10*sin(p.y*.21+uW.x)+.06*sin(p.y*.47+uW.y+p.x*.13); }
 void main(){
@@ -25,8 +25,9 @@ void main(){
   if(uF.w>0.) a*=1.-smoothstep(uR.w-uF.w,uR.w,vP.y);
   if(uM.y!=0.){ float x=vP.x-warp(vP)*(1.-clamp((vP.y-uW.z)/1.,0.,1.)); float m=smoothstep(-uM.z,uM.z,(uM.x-x)*uM.y); a*=uM.w>.5?step(.0005,m):m; }
   if(uN.w>0.){ vec2 d=vP-uN.xy; a*=smoothstep(0.,1.,uN.z*(1.+.75)-.75*exp(-dot(d,d)*uN.w)); }          // 从四周往中间变
+  if(uKM.w>0.){ vec2 k=(vQ-uKR.xy)/(uKR.zw-uKR.xy); if(k==clamp(k,0.,1.)){ float m=smoothstep(.05,.20,(uKM.x-vQ.x)*uKM.y); if(uKM.w>1.5) m*=smoothstep(.06,.30,k.y); a*=1.-texture(uK,vec2(k.x,1.-k.y)).r*m; } }   // 被线圈挡住的地方
   float gl=0.;
-  if(uG.w>0.){ vec2 q=vec2(vP.x-warp(vP),(vP.y-uG.x)/uG.y); vec2 id=floor(q); float r=h12(id*7.31+2.7); float k=clamp((uG.z-id.y*uG.w-r*uG.w*1.6-length(q-id-.5)*.10)/.16,0.,1.); a*=k; gl=k*(1.-k)*1.1; }   // 一针一针填上
+  if(uG.w>0.){ float x=vP.x-warp(vP), v=abs(2.*fract(x)-1.); vec2 q=vec2(x,(vP.y-uG.x-.32*v)/uG.y); vec2 id=floor(q); float r=h12(id*7.31+2.7); float k=clamp((uG.z-id.y*uG.w-r*uG.w*1.6-(q.y-id.y)*1.5)/.7,0.,1.); a*=k*k*(3.-2.*k); gl=k*(1.-k)*.5; }   // 一针一针填上，前沿顺着针脚的 V 形往上走
   if(a<=.002) discard;
   vec4 c=texture(uT,uv,uB); c.rgb*=uC.rgb*(1.+gl); if(uS.z>0.) c.rgb*=1.-uS.z*(1.-smoothstep(0.,1.,(vP.x-uS.x)/(uS.y-uS.x)));
   o=vec4(lit(c.rgb+(h12(gl_FragCoord.xy)-.5)/255.*uOp),c.a)*a;
@@ -73,11 +74,14 @@ class GL{
   free(name){ const t=this.tex[name]; if(t){ this.g.deleteTexture(t.t); delete this.tex[name]; } }
   begin(){ const g=this.g; g.viewport(0,0,this.cv.width,this.cv.height); g.clearColor(.022,.045,.037,1); g.clear(g.COLOR_BUFFER_BIT); const c=this.cam,a=this.cv.height/this.cv.width; this.u=[c.x,c.y,2/c.w,2/(c.w*a)]; this.vh=c.w*a; this.view=[c.x-c.w/2,c.y-this.vh/2,c.x+c.w/2,c.y+this.vh/2]; }
   common(p){ const g=this.g,l=this.light; g.useProgram(p.p); g.uniform4fv(p.u.uCam,this.u); g.uniform4f(p.u.uL,l[0],l[1],l[2],l[3]); g.uniform4f(p.u.uL2,l[4],l[5],l[6],l[7]); }
+  /* o.k={tex,cut,side,soft}：这一行线圈的遮罩，线圈挡在前面的地方不画；side=1 表示线圈在 cut 左边 */
   /* 画一张图；o.clip 只画其中一块，o.f 四边羽化 [左,右,下,上]，o.m 按列切换 [x,方向,羽化,实心] ，o.at 平移，o.rot 旋转 [cx,cy,弧度] */
   draw(name,o={}){ const t=this.tex[name]; if(!t) return false; const g=this.g,p=this.pt; let uv=t.rect; if(o.at) uv=[uv[0]+o.at[0],uv[1]+o.at[1],uv[2]+o.at[0],uv[3]+o.at[1]];
     let r=o.clip?[Math.max(uv[0],o.clip[0]),Math.max(uv[1],o.clip[1]),Math.min(uv[2],o.clip[2]),Math.min(uv[3],o.clip[3])]:uv; if(r[0]>=r[2]||r[1]>=r[3]) return true;
     if(!o.rot&&(r[0]>=this.view[2]||r[2]<=this.view[0]||r[1]>=this.view[3]||r[3]<=this.view[1])) return true; const al=o.a==null?1:o.a; if(al<=0) return true;
-    this.common(p); g.bindVertexArray(this.q); g.bindTexture(g.TEXTURE_2D,t.t); g.uniform4fv(p.u.uR,r); g.uniform4fv(p.u.uUV,uv); g.uniform4fv(p.u.uF,o.f||[0,0,0,0]); g.uniform4fv(p.u.uM,o.m||[0,0,0,0]); const c=o.c||[1,1,1]; g.uniform4f(p.u.uC,c[0],c[1],c[2],al);
+    const k=o.k&&this.tex[o.k.tex]; g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D,k?k.t:this.shadowTex.t); g.activeTexture(g.TEXTURE0);
+    this.common(p); g.uniform1i(p.u.uK,1); if(k){ g.uniform4fv(p.u.uKR,k.rect); g.uniform4f(p.u.uKM,o.k.cut,o.k.side,0,o.k.soft?2:1); } else g.uniform4f(p.u.uKM,0,0,1,0);
+    g.bindVertexArray(this.q); g.bindTexture(g.TEXTURE_2D,t.t); g.uniform4fv(p.u.uR,r); g.uniform4fv(p.u.uUV,uv); g.uniform4fv(p.u.uF,o.f||[0,0,0,0]); g.uniform4fv(p.u.uM,o.m||[0,0,0,0]); const c=o.c||[1,1,1]; g.uniform4f(p.u.uC,c[0],c[1],c[2],al);
     g.uniform4fv(p.u.uW,this.warp); g.uniform4fv(p.u.uN,o.n||[0,0,0,0]); g.uniform4fv(p.u.uG,o.g||[0,1,0,0]); g.uniform3fv(p.u.uS,o.shade||[0,1,0]); g.uniform1f(p.u.uB,o.bias==null?-.5:o.bias); g.uniform1f(p.u.uOp,o.sprite?0:1); const q=o.rot||[0,0,0]; g.uniform4f(p.u.uX,q[0],q[1],0,q[2]); g.drawArrays(g.TRIANGLE_STRIP,0,4); return true; }
   pair(a,b,f){ const A=this.tex[a],B=this.tex[b]||A; if(!A) return false; const g=this.g,p=this.pp,r=A.rect,q=B.rect; this.common(p); g.bindVertexArray(this.q);
     g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D,B.t); g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D,A.t); g.uniform1i(p.u.uT,0); g.uniform1i(p.u.uT2,1);

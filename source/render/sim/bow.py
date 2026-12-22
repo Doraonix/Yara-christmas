@@ -1,7 +1,7 @@
 """蝴蝶结：按真实打法（双活扣平结）摆出初始走线，拉紧，再抽其中一根线头，直到整个结散开。结果存成逐帧的线形。"""
 import ctypes,numpy as np,sys,os,time
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
-SO=os.environ.get('ROPE_SO','/tmp/claude-0/s/871220695623/scratchpad/rope.so'); lib=ctypes.CDLL(SO)
+HERE=os.path.join(os.path.dirname(os.path.abspath(__file__)),''); SO=os.environ.get('ROPE_SO',HERE+'rope.so'); lib=ctypes.CDLL(SO)
 D=ctypes.POINTER(ctypes.c_double); I=ctypes.POINTER(ctypes.c_int); R=ctypes.c_double; N_=ctypes.c_int
 lib.step.argtypes=[N_,I,D,D,D,D,I,R,R,R,N_,N_,R,R,R,R,D,R]; lib.step.restype=None
 RAD=.25; L0=.21; BOX=np.array([11.0,12.5,.75,-1.40])      # parcel half width, half height, edge radius, table level
@@ -53,4 +53,4 @@ if __name__=='__main__':
         if k%50==49: fr.append(s.x.copy())
     s.free(tip1); s.free(tip2)
     for k in range(120): s.step(damp=.93,grav=40,mu=.35,mub=.3)
-    fr.append(s.x.copy()); print('sim',time.time()-t0); np.save('/tmp/claude-0/s/871220695623/scratchpad/bow_rest.npy',s.x); view(fr,na,'/tmp/claude-0/s/871220695623/scratchpad/bow0.png',cols=4)
+    fr.append(s.x.copy()); print('sim',time.time()-t0); np.save(HERE+'bow_rest.npy',s.x); view(fr,na,HERE+'bow0.png',cols=4)
