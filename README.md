@@ -57,6 +57,10 @@ node test_rare.js ../../dist/Yara.html out               # 不支持 WebGL2、�
 node test_sound.js ../../dist/Yara.html out              # 录下整个过程的声音，量每一段的响度
 node test_speed.js ../../dist/Yara.html 4                # 处理器放慢到四分之一时的每帧耗时
 node test_screens.js ../../dist/Yara.html out            # 七种屏幕、加长文案
+node test_first.js ../../dist/Yara.html out              # 第一屏在三种屏幕上的样子，多久能看见
+node test_drag.js ../../dist/Yara.html out               # 手指把线拖到不同位置停住
+node test_onefinger.js ../../dist/Yara.html              # 手指从拉线开始一直不抬，直接拖到织毛线
+node test_copy.js ../../dist/Yara.html 原文.txt          # 网页上显示的四句话和原文逐字比对，原文每行一句
 ```
 
 ## 素材来源
