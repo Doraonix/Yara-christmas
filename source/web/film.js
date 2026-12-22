@@ -1,5 +1,5 @@
 // 逐帧录成视频（检查动作用，也是打不开网页时的备用）：node film.js 页面.html 输出目录
-// 环境变量：VW VH DPR FPS 画面；FROM TO 只截这一段帧（分几个进程一起录）；SHOT=0 只走流程不截图；END 结尾停多少秒；CLEAN=1 不录静音和重看按钮
+// 环境变量：VW VH DPR FPS 画面；FROM TO 只截这一段帧（分几个进程一起录）；SHOT=0 只走流程不截图；END 结尾停多少秒；CLEAN=1 不录静音和重看按钮；SLOW=1 滑得慢一些，看录像的人才看得清日期
 // 做法：接管网页的时钟，每一步正好前进一帧，图片解码、文字淡入、声音全部按这个时钟走，所以和机器快慢无关
 const {chromium}=require('playwright'); const fs=require('fs'), path=require('path'); const [,,file,out]=process.argv; const E=(k,d)=>process.env[k]==null?d:+process.env[k];
 const VW=E('VW',412), VH=E('VH',892), DPR=E('DPR',2), FPS=E('FPS',30), FROM=E('FROM',0), TO=E('TO',1e9), SHOT=E('SHOT',1), END=E('END',9); fs.mkdirSync(out,{recursive:true});
@@ -19,16 +19,16 @@ const clock=({FPS})=>{ // 在网页自己的程序之前运行
     const Y=self.YARA; let mb=0; if(Y.G&&Y.G.tex) for(const n in Y.G.tex){ const x=Y.G.tex[n], i=Y.M.img[n]; mb+=(x.w||0)*(x.h||0)*4*(i&&i.m?4/3:1)/1048576; } F.log.push([+((T-F.t0)/1000).toFixed(3),Y.scene,+(Y.S.t||0).toFixed(3),Y.S.mode||'',Math.round(mb)]); return Y.scene; };
   F.sound=async()=>{ if(!oc) return null; await F.susp; oc.r0(); const b=await run, n=Math.min(b.length,Math.ceil((T-at0)/1000*SR)); const o=new Int16Array(n*2), l=b.getChannelData(0), r=b.getChannelData(1); for(let i=0;i<n;i++){ o[i*2]=Math.max(-1,Math.min(1,l[i]))*32767; o[i*2+1]=Math.max(-1,Math.min(1,r[i]))*32767; } const u=new Uint8Array(o.buffer); let s=''; for(let i=0;i<u.length;i+=32768) s+=String.fromCharCode.apply(null,u.subarray(i,i+32768)); return {b:btoa(s),sr:SR,at:(at0-F.t0)/1000}; };
 };
-const actor=()=>{ // 像真人一样：等一会儿，拉线，再不紧不慢地往下滑
+const actor=calm=>{ // 像真人一样：等一会儿，拉线，再不紧不慢地往下滑
   const st=document.getElementById('stage'), W=st.clientWidth, H=st.clientHeight, L=st.getBoundingClientRect().left; const ev=(n,x,y)=>st.dispatchEvent(new PointerEvent(n,{clientX:L+x,clientY:y,pointerId:7,button:0,bubbles:true,cancelable:true})); const ease=x=>x*x*(3-2*x); let g=null, wait=4.8, n=0; const F=self.FILM;
   F.script=(t,dt)=>{ const Y=self.YARA, sc=Y.scene;
     if(g){ g.u=Math.min(1,g.u+dt/g.d); const e=g.lin?g.u:ease(g.u); ev('pointermove',g.x+(g.dx||0)*e,g.y+g.dy*e); if(g.u>=1){ ev('pointerup',g.x+(g.dx||0),g.y+g.dy); g=null; } return; }
     wait-=dt; if(wait>0) return;
     if(sc==='Bow'&&Y.S.mode==='idle'){ g={x:W*.62,y:H*.72,dx:-6,dy:H*.2,d:1.5,u:0}; ev('pointerdown',g.x,g.y); wait=1; }
-    else if(sc==='Knit'){ const s=Y.S; if(s.t>5.9&&s.gate!=null){ wait=.2; return; } const slow=n<2; g={x:W*.5,y:H*.36,dx:W*.02,dy:H*(slow?.17:.27),d:slow?.75:.42,u:0,lin:!slow}; ev('pointerdown',g.x,g.y); n++; wait=slow?.55:(s.t<34?.62:.8); } };
+    else if(sc==='Knit'){ const s=Y.S; if(s.t>5.9&&s.gate!=null){ wait=.2; return; } const slow=n<2; g=calm&&!slow?{x:W*.5,y:H*.36,dx:W*.02,dy:H*.2,d:.62,u:0,lin:false}:{x:W*.5,y:H*.36,dx:W*.02,dy:H*(slow?.17:.27),d:slow?.75:.42,u:0,lin:!slow}; ev('pointerdown',g.x,g.y); n++; wait=slow?.55:calm?.36:(s.t<34?.62:.8); } };
 };
 (async()=>{ const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}); const p=await b.newPage({viewport:{width:VW,height:VH},deviceScaleFactor:DPR}); const err=[]; p.on('pageerror',e=>err.push(e.message)); await p.addInitScript(clock,{FPS});
-  await p.goto('file://'+path.resolve(file)+'#debug'); await p.waitForFunction(()=>self.YARA&&YARA.scene==='Bow'&&document.querySelector('#dark').style.opacity==='0',null,{timeout:90000,polling:'raf'}); if(E('CLEAN',0)) await p.addStyleTag({content:'#mute,#again{visibility:hidden!important}'}); await p.evaluate(()=>FILM.freeze()); await p.evaluate(actor);
+  await p.goto('file://'+path.resolve(file)+'#debug'); await p.waitForFunction(()=>self.YARA&&YARA.scene==='Bow'&&document.querySelector('#dark').style.opacity==='0',null,{timeout:90000,polling:'raf'}); if(E('CLEAN',0)) await p.addStyleTag({content:'#mute,#again{visibility:hidden!important}'}); await p.evaluate(()=>FILM.freeze()); await p.evaluate(actor,E('SLOW',0));
   let k=0, stop=1e9, t0=Date.now(); for(;k<Math.min(TO,stop);k++){ const sc=await p.evaluate(skip=>{ const g=YARA.G&&YARA.G.g; if(g){ if(skip) g.drawArrays=g.drawElements=()=>{}; else if(Object.prototype.hasOwnProperty.call(g,'drawArrays')){ delete g.drawArrays; delete g.drawElements; } } return FILM.step(); },!SHOT||k<FROM);   // 还没到要截的那一段时不画，只走流程
      if(SHOT&&k>=FROM) await p.screenshot({path:`${out}/f${String(k).padStart(5,'0')}.jpg`,type:'jpeg',quality:96}); if(stop>1e8&&sc==='Night'&&await p.evaluate(()=>document.querySelector('#again').classList.contains('on'))) stop=k+Math.round(END*FPS); if(k%150===149) console.log('frame',k+1,sc,((Date.now()-t0)/1000).toFixed(0)+'s'); if(k>200*FPS) break; }
   const log=await p.evaluate(()=>FILM.log); fs.writeFileSync(out+'/log.json',JSON.stringify(log)); const mk=[]; for(const r of log) if(!mk.length||mk[mk.length-1][1]!==r[1]) mk.push(r); const top={}; for(const r of log) top[r[1]]=Math.max(top[r[1]]||0,r[4]); console.log('贴图占显存的最高值 MB',JSON.stringify(top)); console.log('frames',k,'scenes',mk.map(r=>r[1]+' '+r[0].toFixed(1)+'s').join(' | '),'errors',err);

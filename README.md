@@ -60,8 +60,9 @@ python make_fonts.py package/dist/ZhuqueFangsong-Regular tmp
 ```bash
 cd source/web
 node test_flow.js ../../dist/Yara.html out               # 从头到尾走一遍，再重看一遍
+node test_bow.js ../../dist/Yara.html                    # 线头往八个方向拖、只点一下、点别处、按住再松开，是不是都能解开
 node test_knit.js ../../dist/Yara.html out               # 滑动、回滑、甩动、点击
-node test_hold.js ../../dist/Yara.html                   # 第 6 行停多久、那句话显示多久
+node test_hold.js ../../dist/Yara.html                   # 第 6 行停多久、那句话显示多久、是不是只和 11 月 21 日一起出现
 node test_rare.js ../../dist/Yara.html out               # 不支持 WebGL2、显卡中断（织毛线时、布打开时）、个别图片解码失败
 node test_sound.js ../../dist/Yara.html out              # 录下整个过程的声音，量每一段的响度
 node test_speed.js ../../dist/Yara.html 4                # 处理器放慢到四分之一时的每帧耗时

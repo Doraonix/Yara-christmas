@@ -102,8 +102,8 @@ const say=k=>{ const c=words[k].classList; c.remove('off'); c.add('on'); }, hush
 const day0=(()=>{ const [y,m,d]=DATES.start.split('-').map(Number); return [y,m-1,d]; })();
 const dateText=j=>{ const d=new Date(day0[0],day0[1],day0[2]+j-1); return DATES.format(d.getMonth()+1,d.getDate()); };
 let dateRow=0;
-function showDate(j){ if(j===dateRow) return; const el=words.date, back=j<dateRow; dateRow=j; el.classList.toggle('gold',j===6); const old=[...el.children]; for(const o of old){ if(o.dataset.x) continue; o.dataset.x=1; o.style.opacity=0; o.style.transform=`translateY(${back?.32:-.32}em)`; setTimeout(()=>o.remove(),260); } while(el.children.length>3) el.firstChild.remove();
-  if(j<1) return; const b=document.createElement('b'); b.textContent=dateText(j); b.style.opacity=0; b.style.transform=`translateY(${back?-.32:.32}em)`; el.append(b); b.getBoundingClientRect(); b.style.opacity=1; b.style.transform='none'; }
+function showDate(j){ if(j===dateRow) return; const el=words.date, back=j<dateRow; dateRow=j; const old=[...el.children]; for(const o of old){ if(o.dataset.x) continue; o.dataset.x=1; o.style.opacity=0; o.style.transform=`translateY(${back?.32:-.32}em)`; setTimeout(()=>o.remove(),260); } while(el.children.length>3) el.firstChild.remove();
+  if(j<1) return; const b=document.createElement('b'); b.textContent=dateText(j); if(j===6) b.className='gold'; b.style.opacity=0; b.style.transform=`translateY(${back?-.32:.32}em)`; el.append(b); b.getBoundingClientRect(); b.style.opacity=1; b.style.transform='none'; }
 
 /* ───────── 各个阶段 ───────── */
 let scene=null, S={}, clock=0; const P={down:false,x:0,y:0,x0:0,y0:0,t0:0,moved:0};
@@ -163,10 +163,10 @@ const Knit={
     if(!this.stock(n)){ n=s.t; s.pos+=(s.t-s.pos)*.15; } const sp=(n-s.t)/Math.max(dt,.001); s.t=n; s.sp=(s.sp||0)+(sp-(s.sp||0))*(1-Math.exp(-dt/.08));
     s.sway+=(clamp(s.sp*.12,-1,1)-s.sway)*(1-Math.exp(-dt/.18));
     const row=Math.floor(s.t+1e-4); if(row!==s.row){ if(row>s.row) Sound.row(row,s.sp); s.row=row; } Sound.knit(Math.min(1,Math.abs(s.sp)/6),s.t);
-    // 日期和第 6 行的话
-    showDate(s.t<=.02?0:clamp(Math.ceil(s.t-.45),1,40)); words.date.classList.toggle('on',s.t>.02);
-    const at6=s.t>5.9&&s.t<6.12; if(s.gate!=null){ if(s.t>=5.985){ s.gateT+=dt; if(s.gateT>3.8) s.gate=null; } else if(s.t<5.5) s.gateT=0; }   // 没读完就往回滑，再滑回来时重新停一次
-    if(at6){ if(s.gate==null||s.gateT>.15) say('row6'); } else { if(s.t>6&&s.t<6.4&&words.row6.classList.contains('on')) s.rest=.55; hush('row6'); }
+    const at6=s.t>5.9&&s.t<6.12; if(s.gate!=null){ if(s.t>=5.985){ s.gateT+=dt; if(s.gateT>4.2) s.gate=null; } else if(s.t<5.5) s.gateT=0; }   // 没读完就往回滑，再滑回来时重新停一次
+    // 第 6 行的话和日期：这句话还没淡完时放慢，日期也先不换，免得“第一次约会”落在别的日子上
+    const on6=()=>words.row6.classList.contains('on'); if(at6){ if(s.gate==null||s.gateT>.15) say('row6'); } else { if(on6()&&s.lit>.25) s.rest=.55; hush('row6'); }
+    s.lit=clamp((s.lit||0)+(on6()?dt/.9:-dt/.46),0,1); showDate(s.lit>.06&&!on6()?6:s.t<=.02?0:clamp(Math.ceil(s.t-.45),1,40)); words.date.classList.toggle('on',s.t>.02);
     // 还没动手，或者停太久：线往下轻轻一坠
     const wait=s.t<=T0+.001?1.0:7; if(s.idle>wait&&!(s.gate!=null&&s.t>5.9)){ const c=(s.idle-wait)%3.0; s.hint=ss(0,.5,c)*(1-ss(.62,1.5,c)); } else s.hint*=Math.exp(-dt/.15);
     const st=knitState(Math.max(0,s.t)); const px=s.t>0&&st.f>0&&st.f<1?10+clamp((st.x-10)/6,-1,1)*.55:10; s.px+=(px-s.px)*(1-Math.exp(-dt/.35));

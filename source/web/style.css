@@ -12,12 +12,15 @@ body{display:flex;align-items:center;justify-content:center;background:radial-gr
 .w{position:absolute;left:calc(32*var(--u));right:calc(32*var(--u));color:#f0e7d6;font-family:ZQ,"FangSong","STFangsong","Noto Serif SC","Songti SC",serif;letter-spacing:.075em;line-height:1.72;pointer-events:none;text-shadow:0 1px 14px #06100c99,0 0 2px #06100c66;white-space:pre-wrap;overflow-wrap:anywhere;line-break:strict}
 .w span.l{display:block;opacity:0;transform:translateY(calc(7*var(--u)));transition:opacity 1.1s ease,transform 1.3s cubic-bezier(.2,.7,.2,1)}
 .w.on span.l{opacity:1;transform:none}
-.w.off span.l{opacity:0;transform:translateY(calc(-4*var(--u)));transition:opacity .6s ease,transform .8s ease}
+/* 出现时一行接一行，离开时各行一起走 */
+.w.off span.l{opacity:0;transform:translateY(calc(-4*var(--u)));transition:opacity .6s ease,transform .8s ease;transition-delay:0s!important}
+#w-row6.off span.l{transition-duration:.46s,.6s}
+#w-surprise.off span.l{transition-duration:1.2s,1.4s}
 .e{font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji","Samsung Color Emoji","HarmonyOS Emoji","Twemoji Mozilla",sans-serif;font-variant-emoji:emoji;letter-spacing:0;padding-left:.06em;text-shadow:none}
 #w-opening{top:calc(12.2%)}
 #w-date{top:8.4%;color:#e4d9c4;letter-spacing:.12em;text-shadow:0 1px 10px #06100cb3,0 0 2px #06100c80}
 #w-date b{font-weight:400;position:absolute;left:0;top:0;transition:opacity .22s ease,transform .3s ease;white-space:nowrap}
-#w-date.gold{color:#f3c874}
+#w-date b.gold{color:#f3c874}
 #w-row6{top:12.6%}
 #w-surprise,#w-ending{top:0}
 #w-ending span.p{display:block;margin-top:calc(var(--gap,9)*var(--u))}
