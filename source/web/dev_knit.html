@@ -1,0 +1,8 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#0b1511;overflow:hidden}canvas{position:fixed;inset:0;width:100vw;height:100vh}</style></head><body><canvas id="c"></canvas>
+<script src="gl.js"></script><script src="knit.js"></script><script>
+const q=new URLSearchParams(location.search);
+(async()=>{ try{ const cv=document.getElementById('c'),d=Math.min(devicePixelRatio,3); cv.width=innerWidth*d; cv.height=innerHeight*d; const G=window.G=new GL(cv);
+ const M=await (await fetch('assets/manifest.json')).json(); await Promise.all(Object.keys(M).map(async n=>{ const b=await (await fetch('assets/'+n+'.webp')).blob(); const im=await createImageBitmap(b,{premultiplyAlpha:'premultiply',colorSpaceConversion:'none'}); G.upload(n,im,M[n].r,{alpha:!!M[n].a,mip:!!M[n].m}); }));
+ window.show=(t,o={})=>{ const y=mix(K.ny(Math.floor(t)),K.ny(Math.floor(t)+1),t-Math.floor(t)); const w=o.w||10; const h=w*cv.height/cv.width; G.cam={x:o.x||10,y:y+h*.38-h/2,w}; G.light=[.55,.42,.0,.8,.5,.5,0,1]; G.begin(); drawKnit(G,t,o); };
+ show(+(q.get('t')||5.5)); document.title='ready'; }catch(e){ console.log(e.stack); document.title='ERR '+e.message } })();
+</script></body></html>
