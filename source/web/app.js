@@ -210,7 +210,7 @@ let DBG=null;
 async function fonts(){ if(!self.FontFace) return; const add=async(n,r)=>{ const f=new FontFace('ZQ',(await bytes(M.font[n])).slice().buffer,r?{unicodeRange:r}:{}); await f.load(); document.fonts.add(f); };
   try{ await add('zq0',M.font.zq0.u); fitAll(); }catch(e){ console.warn('font',e); } add('zq1',M.font.zq1.u).then(fitAll).catch(()=>{}); }
 
-if(location.hash.includes('debug')) self.YARA={Sound,get scene(){return document.documentElement.dataset.scene},get S(){return S},get G(){return G},go:n=>go(ALL[n]),ALL,need,set dbg(f){DBG=f},M,fitAll,setWords,size};
+if(location.hash.includes('debug')) self.YARA={Sound,get scene(){return document.documentElement.dataset.scene},get S(){return S},get G(){return G},go:n=>go(ALL[n]),ALL,need,set dbg(f){DBG=f},M,fitAll,setWords,size,pack};
 async function start(){
   setWords(); await fonts();
   try{ G=new GL(cv); }catch(e){ size(); return Plain.start({M,bytes,say,hush,words,cam:wideCam,date:j=>{ showDate(j); words.date.classList.toggle('on',j>0); }}); }
