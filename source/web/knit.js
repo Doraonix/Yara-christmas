@@ -2,6 +2,8 @@
    t 从 -0.6 开始：-0.6 → 0 这一小段是把线沿着针带到左端，准备起第一行。 */
 const T0=-.6;
 const K={C:.72,RN:.4,ny:j=>(j-1)*.72+1.235,yb:j=>(j-1)*.72,W0:3.10234957,W1:3.57752971};
+/* 针在画面里真正的高度：相机从下方略微仰着看，越靠上的行越往下收一点（第 40 行差 0.23 针）。单独叠上去的针尖和线要用这个高度才对得上织片 */
+const PY=j=>{ const y=K.ny(j)-6.3; return 6.3+118*(118*y+1.2)/(13936.4+6*y); };
 const clamp=(x,a,b)=>x<a?a:x>b?b:x, mix=(a,b,t)=>a+(b-a)*t, ss=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)}, ease5=x=>{x=clamp(x,0,1);return x*x*x*(x*(6*x-15)+10)};
 /* 越往上离灯越近、越白。针尖和线是单独的小图，跟着所在的行微调（数值量自第 8、20、32 行的渲染图） */
 const tone=j=>[1+.0011*(j-23),1+.0021*(j-25),1+.0030*(j-26)];
@@ -38,17 +40,17 @@ function drawKnit(G,t,o={}){
   if(f<1){ G.warp=[K.W0,K.W1,K.ny(j)-1.4,0]; G.draw(A,{f:[0,0,.2,.45],m:m?[cut,-dir,.07,1]:null}); }
   // 已经织过的一侧：第 j+1 行挂在针上
   if(f>0){ G.warp=[K.W0,K.W1,K.ny(j+1)-1.4,0]; G.draw(B,{f:[0,0,.2,.45],m}); }
-  if(moving) needles(G,s,sway,strand); else if(strand&&((j%2&&f===0))) yarn(G,22.8,K.ny(j),1,sway,strand,tone(j));
+  if(moving) needles(G,s,sway,strand); else if(strand&&((j%2&&f===0))) yarn(G,22.8,PY(j),1,sway,strand,tone(j));
   return s;
 }
 /* 两根针尖：一根带着新的一行，一根退出旧的一行。针几乎贴着织片，所以影子又近又软 */
 function needles(G,s,sway,strand){
-  const {j,dir,q}=s, yB=K.ny(j+1), yA=K.ny(j), cut=s.cut, x=mix(s.x,cut,.5), w=Math.sin(q*Math.PI*2), dip=Math.sin(q*Math.PI), b0=tone(j), b1=tone(j+1);
+  const {j,dir,q}=s, yB=PY(j+1), yA=PY(j), cut=s.cut, x=mix(s.x,cut,.5), w=Math.sin(q*Math.PI*2), dip=Math.sin(q*Math.PI), b0=tone(j), b1=tone(j+1);
   // 针穿在线圈里：朝左的针尖右边是第一个线圈，朝右的针尖左边是最后一个线圈；针尖伸到那个线圈正后方才淡出，线圈用遮罩挡在前面
   const tip=(nm,at,rot,b,r)=>{ const L=nm==='l', sh=G.tex['shade_'+nm], mk=MK(r), on=!!G.tex[mk], c=(L?Math.ceil(cut-.64):Math.floor(cut-.64))+.64, e=on?(L?c+.17:c-.17):(L?cut+.40:cut-.10), w=on?.34:.12;
     const o={sprite:1,at,rot,clip:L?[-99,-99,e,99]:[e,-99,99,99],f:L?[0,w,0,0]:[w,0,0,0],k:on?{tex:mk,cut,side:L?-1:1}:null};
     if(sh) G.draw('shade_'+nm,{...o,a:.62,k:o.k&&{...o.k,soft:1}}); G.draw('tip_'+nm,{...o,c:b,shade:L?null:[c+.22,c+.80,.46]}); };
-  const cy=14.915; // 小图里针的中心高度
+  const cy=PY(20); // 小图是在第 20 行渲染的
   const ax=x-dir*1.55, bx=x+dir*(2.05+.12*w);
   tip(dir>0?'l':'r',[ax-11,yA-cy],[x+dir*.6,yA,dir*.012*w],b0,j);
   yarn(G,x,yB,dir,sway,strand,b1);
@@ -60,6 +62,6 @@ function yarn(G,x,yB,dir,sway,a,b){
   if(dir>0) p=[[-2,yB+1.25],[x*.30,yB+1.55+h],[x*.62,yB+1.85+w*.25],[x-1.35,yB+2.05+w*.3],[x-.25,yB+1.75+w*.2],[x+.46,yB+1.02],[x+.50,yB+.35],[x+.34,yB-.05]];
   else p=[[-2,yB+.95],[x*.35,yB+1.30+h],[x*.68,yB+1.62+w*.25],[x-1.5,yB+1.62+w*.25],[x-.75,yB+1.12+w*.1],[x-.42,yB+.42],[x-.30,yB-.05]];
   p=catmull(p,14); let L=0; for(let i=1;i<p.length;i++) L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);
-  G.shadow(p,u=>.25+.30*ss(.80,1,u)*(L>4?1:0),{a:.76*a,eb:.55});
+  G.shadow(p,dir>0?u=>.25+.30*ss(.80,1,u)*(L>4?1:0):u=>.25-.10*ss(.80,1,u),{a:.76*a,eb:dir>0?.55:.95});   // 从右往左织时，线尾旁边就是刚挂上的线圈，影子收短，不压到它上面
   G.ribbon('strand_h',p,{wa:.62,wb:.62,c:.85,s0:4-L,repeat:1,a,color:b});
 }
