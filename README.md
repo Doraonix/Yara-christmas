@@ -60,6 +60,8 @@ node test_screens.js ../../dist/Yara.html out            # 七种屏幕、加长
 node test_first.js ../../dist/Yara.html out              # 第一屏在三种屏幕上的样子，多久能看见
 node test_drag.js ../../dist/Yara.html out               # 手指把线拖到不同位置停住
 node test_onefinger.js ../../dist/Yara.html              # 手指从拉线开始一直不抬，直接拖到织毛线
+node test_browsers.js webkit ../../dist/Yara.html out    # 换成 Safari 同源内核或 Firefox（webkit 改成 firefox）再走一遍，驱动要自己装
+node film.js ../../dist/Yara.html out                   # 逐帧录下整个过程，不受机器快慢影响
 node test_copy.js ../../dist/Yara.html 原文.txt          # 网页上显示的四句话和原文逐字比对，原文每行一句
 ```
 
