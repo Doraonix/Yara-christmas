@@ -123,7 +123,8 @@ function drawClose(q){ const top=ss(0,.35,q), under=ss(.30,1,q), y0=-1.6, y1=2.4
 
 const PXROW=()=>clamp(H*.098,66,104);               // 滑多少像素织一行
 const Knit={
-  enter(){ S={pos:T0,t:T0,v:0,mode:'free',dir:0,gate:6,gateT:0,idle:0,hint:0,sway:0,tapTo:null,row:0,px:10}; G.light=CLOSE.slice(); drop('opened'); $('shade').style.opacity=0; },
+  enter(){ S={pos:T0,t:T0,v:0,mode:'free',dir:0,gate:6,gateT:0,idle:0,hint:0,sway:0,tapTo:null,row:0,px:10,hist:[]}; P.x0=P.x; P.y0=P.y; G.light=CLOSE.slice();   // 手指可能从拉线开始就一直没抬
+    drop('opened'); $('shade').style.opacity=0; },
   update(dt){ const s=S; s.time=(s.time||0)+dt; s.idle+=dt; if(P.down) s.idle=0;
     // 手松开后：先滑一小段，再停到最近的整行
     if(s.mode==='free'&&!P.down){ if(s.tapTo!=null){ s.pos=Math.min(s.pos+dt*2.6,s.tapTo); if(s.pos>=s.tapTo) s.tapTo=null; }
