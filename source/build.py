@@ -1,8 +1,8 @@
 """把文案、程序、字体、图片、声音合成一个 HTML 文件。用法：python build.py [输出文件]"""
 import json,os,re,sys,base64,glob
 import numpy as np
-W='web/'; A=W+'assets/'; D=os.path.dirname(os.path.abspath(__file__)); os.chdir(D)
-out=sys.argv[1] if len(sys.argv)>1 else '../dist/给Yara.html'; tmp=os.environ.get('YARA_TMP','/tmp/claude-0/s/871220695623/scratchpad/')
+W='web/'; A=os.environ.get('YARA_ASSETS',W+'assets/'); D=os.path.dirname(os.path.abspath(__file__)); os.chdir(D)
+out=sys.argv[1] if len(sys.argv)>1 else '../dist/Yara.html'; tmp=os.environ.get('YARA_TMP','/tmp/claude-0/s/871220695623/scratchpad/')
 meta=json.load(open(A+'meta.json')); rd=lambda f: open(W+f,encoding='utf8').read()
 img={k:dict(v) for k,v in meta.items() if not k.startswith('_') and os.path.exists(A+k+'.webp')}
 pull=sorted(k for k in img if re.fullmatch(r'pull_\d+',k)); opn=sorted(k for k in img if re.fullmatch(r'open_\d+',k))

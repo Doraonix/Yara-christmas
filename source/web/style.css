@@ -12,9 +12,9 @@ body{display:flex;align-items:center;justify-content:center;background:radial-gr
 .w.off span.l{opacity:0;transform:translateY(calc(-4*var(--u)));transition:opacity .6s ease,transform .8s ease}
 .e{font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji","Samsung Color Emoji","HarmonyOS Emoji","Twemoji Mozilla",sans-serif;font-variant-emoji:emoji;letter-spacing:0;padding-left:.06em;text-shadow:none}
 #w-opening{top:calc(12.2%)}
-#w-date{top:8.4%;color:#cfc4ae;letter-spacing:.13em}
+#w-date{top:8.4%;color:#e4d9c4;letter-spacing:.12em;text-shadow:0 1px 10px #06100cb3,0 0 2px #06100c80}
 #w-date b{font-weight:400;position:absolute;left:0;top:0;transition:opacity .22s ease,transform .3s ease;white-space:nowrap}
-#w-date.gold{color:#e0b060}
+#w-date.gold{color:#f3c874}
 #w-row6{top:12.6%}
 #w-surprise{bottom:calc(92*var(--u))}
 #w-ending{bottom:calc(74*var(--u))}

@@ -2,19 +2,56 @@
 
 给 Yara 的圣诞礼物「四十行」：一张网页，11 月 16 日到 12 月 25 日正好 40 天，一天织一行。
 
+成品是 [`dist/Yara.html`](dist/Yara.html)，一个文件，图片、声音、字体都在里面，断网也能打开。
+
+## 改文案
+
+用能打开大文件的编辑器（VS Code、记事本都行）打开 `dist/Yara.html`，最上面就是文案区，每一句都写了出现在哪里、建议多长。只改引号里的字，保存就生效。
+
 ## 目录
 
 | 位置 | 内容 |
 | --- | --- |
-| `proposals/` | 三个方案的样图，已选定方案一 |
-| `source/render/` | 方案一的 Blender（Cycles）场景和毛线几何 |
-| `source/samples/` | 样图用的网页，以及没选用的方案二、三 |
+| `dist/` | 成品 |
+| `source/web/` | 网页源码：`config.js` 文案，`app.js` 流程和手势，`knit.js` 织毛线的画面，`gl.js` 画面合成，`sound.js` 声音 |
+| `source/web/assets/` | 压缩好的图片，`meta.json` 记录每张图在画面里的位置 |
+| `source/render/` | Blender（Cycles）场景、毛线几何、抽线模拟和渲染队列 |
+| `source/sound/` | 合成背景音乐的脚本 |
+| `source/fonts/` | 从朱雀仿宋里取出来的字 |
+| `proposals/`、`source/samples/` | 三个方案的样图和当时的网页 |
 
-## 渲染环境
+## 重新打包
+
+改了源码、没有动图片的话，只需要这一步：
 
 ```bash
-uv venv -p 3.13 bvenv && uv pip install -p bvenv "bpy==5.2.6" numpy scipy pillow
-cd source/render && python linen.py && python scene1.py '{"name":"s1_full.png","spp":52,"w":1236,"h":2676,"q":0.8}'
+cd source && python build.py        # 生成 dist/Yara.html，需要 numpy、fonttools、brotli
 ```
 
-毛线是按纤维建的几何体，不是贴图。4 核机器上渲染这张样图约 6 分半。
+要重新渲染图片：
+
+```bash
+uv venv -p 3.13 bvenv && uv pip install -p bvenv "bpy==5.2.6" numpy scipy pillow fonttools brotli
+cd source/render && python linen.py                      # 亚麻布纹理
+gcc -O3 -march=native -ffast-math -shared -fPIC -o rope.so sim/rope.c -lm && python sim/untie.py
+python render_knit.py && ./queue_intro.sh                # 四核机器上大约四小时
+cd .. && python make_assets.py && python build.py
+```
+
+毛线是按纤维建的几何体，不是贴图；所有图都由同一台相机、同一盏灯渲染，网页按坐标把它们拼在一起。
+
+## 检查
+
+```bash
+cd source/web
+node test_flow.js ../../dist/Yara.html out               # 从头到尾走一遍，再重看一遍
+node test_knit.js ../../dist/Yara.html out               # 滑动、回滑、甩动、点击
+node test_row6.js ../../dist/Yara.html out               # 第 6 行停顿
+node test_screens.js ../../dist/Yara.html out            # 七种屏幕、加长文案
+```
+
+## 素材来源
+
+- 画面：全部由 `source/render/` 渲染，没有用照片或素材图。
+- 声音：全部由程序合成，没有用录音。揭晓时的旋律是《平安夜》（Franz Xaver Gruber，1818 年，已进入公有领域），其余旋律是新写的。
+- 字体：[朱雀仿宋](https://github.com/TrionesType/zhuque)，SIL Open Font License 1.1。表情用手机系统自带的字体显示。

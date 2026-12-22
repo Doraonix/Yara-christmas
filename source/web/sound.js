@@ -1,7 +1,7 @@
 /* 声音：背景音乐是自己合成的两段（source/sound/music.py）；抽线、展布、棒针的声音在这里现场合成，没有用任何录音素材 */
 const Sound=(()=>{
   let c=null, main, mus, fx, get=null, list=null, muted=false, ready=null, noise=null, wool=null, yarnG, yarnF, loopN=null, loopG=null, loopT=0, revN=null, revG=null, stage='loop', lastTick=0, wanted=false, buf={};
-  const PERIOD=83.47826086956522, BAR=PERIOD/32, PRE=.55, MUSIC=.42, r=(a,b)=>a+Math.random()*(b-a);
+  const PERIOD=83.47826086956522, BAR=PERIOD/32, PRE=.55, MUSIC=.55, r=(a,b)=>a+Math.random()*(b-a);
   function build(){ const AC=self.AudioContext||self.webkitAudioContext; if(!AC) return; try{ c=new AC({latencyHint:'interactive'}); }catch(e){ try{ c=new AC(); }catch(_){ return; } }
     main=c.createGain(); main.gain.value=muted?0:1; const lim=c.createDynamicsCompressor(); lim.threshold.value=-10; lim.ratio.value=6; lim.attack.value=.004; lim.release.value=.2; main.connect(lim); lim.connect(c.destination);
     mus=c.createGain(); mus.gain.value=MUSIC; mus.connect(main); fx=c.createGain(); fx.gain.value=.9; fx.connect(main);
@@ -24,7 +24,7 @@ const Sound=(()=>{
       if(k==='cloth'){ yarnG.gain.setTargetAtTime(0,t,.1); for(const [a,d,v] of [[.05,1.35,.34],[.40,1.35,.30],[1.48,1.3,.32],[1.76,1.3,.30]]){ puff(t+a,{f0:520,f1:1250,d,v,a:.55,q:.5}); puff(t+a+d*.35,{wool:1,f0:2300,f1:1500,d:d*.65,v:v*.5,a:.6}); puff(t+a+d-.10,{f0:210,f1:110,d:.24,v:.5,a:.18,type:'lowpass'}); } } },
     knit(v,t){ if(!on()) return; yarnG.gain.setTargetAtTime(v>.02?.03+.13*v:0,c.currentTime,.06); yarnF.frequency.setTargetAtTime(1500+700*v,c.currentTime,.1); },
     row(j,sp){ if(!on()) return; const t=c.currentTime; if(t-lastTick>.085){ lastTick=t; const v=.050*r(.75,1.1); wood(t+.004,v,r(.95,1.05)); wood(t+r(.045,.07),v*.55,r(1.06,1.15)); } if(j===6&&buf.gold){ const s=c.createBufferSource(), g=c.createGain(); s.buffer=buf.gold; g.gain.value=.55; s.connect(g); g.connect(mus); s.start(t+.05); } },
-    reveal(){ stage='reveal'; if(!c||!buf.reveal){ if(ready) ready.then(()=>{ if(stage==='reveal'&&!revN) this.reveal(); }); return; } if(revN) return; yarnG.gain.setTargetAtTime(0,c.currentTime,.1); let t=c.currentTime+.35; if(loopN){ const p=(t-loopT)/BAR; t=loopT+Math.ceil(p)*BAR; fade(loopG,0,Math.max(c.currentTime,t-.6),2.2); const n=loopN; n.stop(t+2.2); loopN=null; } revG=c.createGain(); revG.gain.value=1; revG.connect(mus); revN=c.createBufferSource(); revN.buffer=buf.reveal; revN.connect(revG); revN.start(t); },
+    reveal(){ stage='reveal'; if(!c||!buf.reveal){ if(ready) ready.then(()=>{ if(stage==='reveal'&&!revN) this.reveal(); }); return; } if(revN) return; yarnG.gain.setTargetAtTime(0,c.currentTime,.1); let t=c.currentTime+.35; if(loopN){ const p=(t-loopT)/BAR; t=loopT+Math.ceil(p)*BAR; fade(loopG,0,Math.max(c.currentTime,t-.6),2.2); const n=loopN; n.stop(t+2.2); loopN=null; } revG=c.createGain(); revG.gain.value=1.15; revG.connect(mus); revN=c.createBufferSource(); revN.buffer=buf.reveal; revN.connect(revG); revN.start(t); },
     fill(){}, night(){ if(on()) puff(c.currentTime+.05,{f0:300,f1:180,d:3.2,v:.05,a:.5,type:'lowpass'}); },
     again(){ if(!c) return; const t=c.currentTime; fade(revG,0,t,1.3); fade(loopG,0,t,1.3); for(const n of [revN,loopN]) if(n) try{ n.stop(t+1.4); }catch(e){} revN=loopN=null; stage='loop'; setTimeout(()=>{ if(stage==='loop') play(); },1700); },
     away(h){ if(!c) return; if(h) c.suspend().catch(()=>{}); else if(wanted) c.resume().catch(()=>{}); },

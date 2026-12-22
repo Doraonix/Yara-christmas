@@ -10,11 +10,13 @@ def night_lights(key=.05,env=.66,fill=.5,pool=9.5,px=12.,py=26.,pz=14.5,tx=15.6,
     lights(key,env,fill); k=bpy.data.objects['key']; k.data.color=kcol
     if pool>0: area('pool',(px,py,pz),(tx,ty,0),size,150*pool,col,spread=spread)
 def day():
-    if os.path.exists(OUT+'base_day.png'): return
-    scene(False,.8,.35); lights(); cam(); shoot('base_day.png',(CX-FW/2,CX+FW/2,CY-40,CY+40),fw=1440,spp=32)
+    if not os.path.exists(OUT+'base_day.png'):
+        scene(False,.8,.35); lights(); cam(); shoot('base_day.png',(CX-FW/2,CX+FW/2,CY-40,CY+40),fw=1440,spp=48)
+    if not os.path.exists(OUT+'tree_day.png'):                 # only the part that gets filled in
+        scene(True,.8,.35); lights(); cam(); shoot('tree_day.png',(12.0,19.0,3.2,24.2),fw=1440,spp=56)
 def night(**k):
     if os.path.exists(OUT+'night.png'): return
-    scene(True,.8,.35); night_lights(**k); cam(); shoot('night.png',(CX-FW/2,CX+FW/2,CY-40,CY+40),fw=1440,spp=48,noise=.014)
+    scene(True,.8,.35); night_lights(**k); cam(); shoot('night.png',(CX-FW/2,CX+FW/2,CY-40,CY+40),fw=1440,spp=64,noise=.012)
 if __name__=='__main__':
     if sys.argv[1:2]==['test']:
         scene(True,.35); 

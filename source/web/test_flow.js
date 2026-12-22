@@ -1,0 +1,20 @@
+// 完整走一遍：开场 → 织 → 揭晓 → 结尾 → 再来一遍。node test_flow.js 页面.html 输出目录 [宽 高]
+const {chromium}=require('playwright'); const [,,file,out,w=412,h=892]=process.argv; const fs=require('fs'); fs.mkdirSync(out,{recursive:true});
+(async()=>{ const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}); const p=await b.newPage({viewport:{width:+w,height:+h},deviceScaleFactor:+(process.env.DPR||1),hasTouch:true,isMobile:+w<700});
+ const err=[]; p.on('pageerror',e=>err.push('PAGE '+e.message)); p.on('console',m=>{ if(m.type()==='error'||(m.type()==='warning'&&!/GPU stall/.test(m.text()))) err.push(m.type()+' '+m.text()); });
+ const T0=Date.now(), lap=()=>((Date.now()-T0)/1000).toFixed(1)+'s'; let k=0; const shot=async n=>{ if(process.env.SHOTS!=='0') await p.screenshot({path:`${out}/${String(k++).padStart(2,'0')}_${n}.png`}); };
+ await p.goto('file://'+require('path').resolve(file)+'#debug'); await p.waitForFunction(()=>self.YARA&&YARA.scene==='Bow'&&document.querySelector('#dark').style.opacity==='0',null,{timeout:60000}); console.log(lap(),'first picture'); 
+ await p.evaluate(()=>{ self.LOG=[]; YARA.dbg=dt=>{ const s=YARA.S; LOG.push([YARA.scene,+(s.t||0).toFixed(2),s.mode||'',+(s.i||0).toFixed(1),dt]); }; });
+ const st=()=>p.evaluate(()=>{ const s=YARA.S; return {scene:YARA.scene,mode:s.mode,D:s.D&&+s.D.toFixed(2),i:s.i&&+s.i.toFixed(1),t:s.t&&+s.t.toFixed(2),tex:Object.keys(YARA.G.tex).length,snd:YARA.Sound.state.ctx+' '+YARA.Sound.state.stage}; });
+ const c=await p.context().newCDPSession(p); const X=w/2,H=+h; const touch=(type,x,y)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+ const swipe=async(y0,y1,n,ms)=>{ await touch('touchStart',X,y0*H); for(let i=1;i<=n;i++){ await touch('touchMove',X,(y0+(y1-y0)*i/n)*H); await p.waitForTimeout(ms); } await touch('touchEnd'); };
+ const until=async(f,ms=60000)=>{ try{ await p.waitForFunction(f,null,{timeout:ms,polling:50}); }catch(e){ err.push('timeout '+f); } };
+ await p.waitForTimeout(2600); await shot('wrapped'); console.log(lap(),JSON.stringify(await st()));
+ await touch('touchStart',X,.45*H); for(let i=1;i<=10;i++){ await touch('touchMove',X+i*3,(.45+.012*i)*H); await p.waitForTimeout(30); } await p.waitForTimeout(300); await shot('pulling'); console.log(lap(),'finger down',JSON.stringify(await st())); await touch('touchEnd');
+ await until(()=>YARA.S.mode==='run'||YARA.scene!=='Bow'); await shot('loose'); await until(()=>YARA.scene==='Open'); console.log(lap(),'cloth opens',JSON.stringify(await st())); await until(()=>YARA.scene!=='Open'||YARA.S.t>30); await shot('opening'); await until(()=>YARA.scene==='Push'); await shot('opened'); await until(()=>YARA.scene==='Knit'); console.log(lap(),'knit',JSON.stringify(await st())); await p.waitForTimeout(700); await shot('needle');
+ for(let i=0;i<60;i++){ const s=await st(); if(s.scene!=='Knit') break; if(i===3) await shot('knit'); if(s.t>=5.9&&s.t<=6.02&&!(i%2)) await shot('gold'); await swipe(.3,.75,7,14); await p.waitForTimeout(120); }
+ await until(()=>YARA.scene==='Reveal'); console.log(lap(),'reveal',JSON.stringify(await st())); await until(()=>YARA.S.t>2.4); await shot('back'); await until(()=>YARA.S.t>5.4); await shot('letters'); await until(()=>YARA.S.t>7.7); await shot('filling'); await until(()=>YARA.S.t>11.5); await shot('tree');
+ await until(()=>YARA.scene==='Night'); console.log(lap(),'night',JSON.stringify(await st())); await until(()=>YARA.S.t>2.8); await shot('dimming'); await until(()=>document.querySelector('#again').classList.contains('on')); await p.waitForTimeout(1500); await shot('ending'); console.log(lap(),'end',JSON.stringify(await st()));
+ await p.click('#again'); await until(()=>YARA.scene==='Bow'&&document.querySelector('#dark').style.opacity==='0'); await p.waitForTimeout(2200); await shot('again'); console.log(lap(),'again',JSON.stringify(await st()));
+ await touch('touchStart',X,.45*H); await touch('touchEnd'); await until(()=>YARA.scene==='Knit'); console.log(lap(),'second time through the opening',JSON.stringify(await st()));
+ console.log('errors',err.slice(0,8)); await b.close(); })();

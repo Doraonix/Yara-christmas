@@ -22,8 +22,9 @@ function need(...ns){ let ok=true; for(const n of ns){ if(G.tex[n]) continue; ok
 const dropped=new Set();
 function drop(...ns){ for(const n of ns){ if(busy.has(n)) dropped.add(n); G.free(n); } }
 /* 连续画面：提前解几帧，只留附近的 */
-class Reel{
-  constructor(names){ this.n=names; this.c=new Map(); this.b=new Set(); this.slot=new Map(); this.free=['fa','fb','fc']; }
+class Reel{ static k=0;
+  constructor(names){ this.n=names; this.c=new Map(); this.b=new Set(); this.slot=new Map(); this.id=++Reel.k; this.reset(); }
+  reset(){ this.slot.clear(); this.free=['a','b','c'].map(x=>'f'+this.id+x); }
   want(i,ahead=7,behind=2){ const a=Math.max(0,i-behind), b=Math.min(this.n.length-1,i+ahead); for(const k of [...this.c.keys()]) if(k<a-2||k>b+2){ done(this.c.get(k)); this.c.delete(k); }
     for(let r=0;r<=Math.max(ahead,behind)&&this.b.size<4;r++) for(const k of [i+r,i-r]) if(k>=a&&k<=b&&!this.c.has(k)&&!this.b.has(k)&&this.b.size<4){ this.b.add(k); bitmap(this.n[k]).then(x=>{ this.dead?done(x):this.c.set(k,x); }).catch(()=>{}).finally(()=>this.b.delete(k)); } }
   has(i){ return this.slot.has(i)||this.c.has(i); }
@@ -38,12 +39,13 @@ class Reel{
 const FW=28.4, FH=28.4*2676/1236; let W=1,H=1,asp=2.165;
 function size(){ const iw=innerWidth, ih=innerHeight, wide=iw/ih>.64; let w=iw,h=ih; if(wide){ h=ih; w=Math.round(ih*1236/2676); } stage.style.width=w+'px'; stage.style.height=h+'px';
   const d=Math.min(devicePixelRatio||1,3), k=Math.min(1,Math.sqrt(5.4e6/(w*h*d*d))); W=w; H=h; asp=h/w; const cw=Math.round(w*d*k), ch=Math.round(h*d*k); if(cv.width!==cw||cv.height!==ch){ cv.width=cw; cv.height=ch; }
-  stage.style.setProperty('--u',clamp(w/412,.72,1.5)+'px'); U=clamp(w/412,.72,1.5); fitAll(); }
+  stage.style.setProperty('--u',clamp(w/412,.72,1.5)+'px'); U=clamp(w/412,.72,1.5); fitAll(); wake(); }
+const wake=()=>{ if(scene===Night&&S.still){ S.still=false; S.t=34; } };   // 结尾静止后不再重画；尺寸变了或切回来时要补画一次
 let U=1;
 const cover=()=>Math.min(FW,FH/asp);
 /* 全景：屏幕比样图矮时，开场对准包裹，拉远时留出上边 */
 const wideCam=(kind)=>{ const w=cover(), h=w*asp; const y=kind==='bow'?clamp(5.9,6.3-FH/2+h/2,6.3+FH/2-h/2):6.3+FH/2-h/2; return {x:11,y,w}; };
-const closeCam=(t,x=10,w=10)=>{ const j=Math.max(0,t), h=w*asp; return {x,y:K.ny(j)+h*.38-h/2,w}; };
+const closeCam=(t,x=10,w=10)=>{ const j=Math.max(0,t), h=w*asp; return {x,y:clamp(K.ny(j)+h*.38-h/2,-13.35+h/2,36.98-h/2),w}; };   // 不越过布的上下边
 const lerpCam=(a,b,k)=>{ const w=a.w*Math.pow(b.w/a.w,k), q=Math.abs(b.w-a.w)<1e-6?k:(w-a.w)/(b.w-a.w); return {x:mix(a.x,b.x,q),y:mix(a.y,b.y,q),w}; };
 
 /* ───────── 文字 ───────── */
@@ -56,7 +58,7 @@ function fit(el,base,maxH){ const avail=el.clientWidth, ls=[...el.querySelectorA
   for(;k>.4;k-=.04){ el.style.fontSize=base*U*k+'px'; if(el.scrollHeight<=maxH+1) break; } }
 const words={opening:$('w-opening'),row6:$('w-row6'),surprise:$('w-surprise'),ending:$('w-ending'),date:$('w-date')};
 function setWords(){ lines(words.opening,TEXT.opening); lines(words.row6,TEXT.row6); lines(words.surprise,TEXT.surprise); words.ending.textContent=''; for(const t of TEXT.ending){ const p=document.createElement('span'); p.className='p'; lines(p,t); words.ending.append(p); } }
-function fitAll(){ if(!words.opening.childNodes.length) return; const topOf=el=>el.offsetTop; fit(words.opening,25,H*.17); fit(words.row6,25,H*.165); fit(words.surprise,25,H*.25); fit(words.ending,23,H*(asp<2?.27:.33)); words.date.style.fontSize=17*U+'px'; }
+function fitAll(){ if(!words.opening.childNodes.length) return; const topOf=el=>el.offsetTop; fit(words.opening,25,H*.17); fit(words.row6,25,H*.165); fit(words.surprise,25,H*.25); fit(words.ending,23,H*(asp<2?.27:.33)); words.date.style.fontSize=18*U+'px'; }
 const say=k=>{ const c=words[k].classList; c.remove('off'); c.add('on'); }, hush=k=>{ const c=words[k].classList; if(c.contains('on')){ c.remove('on'); c.add('off'); } };
 const day0=(()=>{ const [y,m,d]=DATES.start.split('-').map(Number); return [y,m-1,d]; })();
 const dateText=j=>{ const d=new Date(day0[0],day0[1],day0[2]+j-1); return DATES.format(d.getMonth()+1,d.getDate()); };
@@ -89,16 +91,16 @@ const Open={ // 布打开
   ready(){ this.warm(); return this.r.has(0)&&this.r.has(1)&&this.r.has(2); },
   enter(prev){ const old=prev&&prev.reel, last=prev&&prev.last; S={t:0,reel:this.r,old,last,k:0}; Sound.fx('cloth'); need('opened'); },
   update(dt){ const n=S.t+dt*30, m=M.open.length; if(S.reel.has(Math.min(m-1,Math.floor(n)))) S.t=n; S.reel.want(Math.min(m-1,Math.floor(S.t)),9,0); if(S.t>4&&S.old){ S.old.end(); S.old=null; drop('parcel'); } Push.warm(); if(S.t>=m-1){ S.t=m-1; S.r=(S.r||0)+dt; if(S.r>.12&&need('opened')) go(Push); } },
-  draw(){ G.cam=wideCam('bow'); G.begin(); const i=Math.min(M.open.length-1,Math.floor(S.t)); if(S.old&&S.t<3){ G.draw('parcel'); G.pair(S.last,S.last,0); } let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(a) G.draw(a,{a:S.old&&S.t<3?clamp((S.t+1)/3,0,1):1}); }
+  draw(){ G.cam=wideCam('bow'); G.begin(); const i=Math.min(M.open.length-1,Math.floor(S.t)); if(S.old&&S.t<3){ G.draw('parcel'); G.pair(S.last,S.last,0); } let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(a){ G.draw(a,{a:S.old&&S.t<3?clamp((S.t+1)/3,0,1):1}); S.end=a; } }
 };
 const Push={ // 推近到织针
   list:['linen_a','linen_b','strip_00','strip_00b','hitch','strand_l','tip_l','tip_r','shade_l','shade_r','strand_h','strip_01','strip_02','full_0','full_1'],
   warm(){ return need(...this.list); },
-  enter(prev){ S={t:0,old:prev&&prev.reel,go:false}; },
-  update(dt){ if(!S.go){ S.go=this.warm(); if(!S.go) return; } S.t+=dt; if(S.t>.5&&S.old){ S.old.end(); S.old=null; } if(S.t>2.75) go(Knit); },
-  draw(){ const k=ease5(clamp((S.t-.15)/2.5,0,1)), a=wideCam('bow'), b=closeCam(0); G.cam=lerpCam(a,b,k); G.light=lightMix(NOL,CLOSE,k); G.begin(); G.draw('opened'); const q=1-ss(12.2,19,G.cam.w); if(q>0) drawClose(q,k); }
+  enter(prev){ S={t:0,old:prev&&prev.reel,end:prev&&prev.end,go:false}; },
+  update(dt){ if(!S.go&&this.warm()) S.go=true; S.t=S.go?S.t+dt:Math.min(S.t+dt,.15); if(S.t>.6&&S.old){ S.old.end(); S.old=null; } if(S.t>2.75) go(Knit); },
+  draw(){ const k=ease5(clamp((S.t-.15)/2.5,0,1)), a=wideCam('bow'), b=closeCam(0); G.cam=lerpCam(a,b,k); G.light=lightMix(NOL,CLOSE,k); G.begin(); S.in=Math.min(1,(S.in||0)+.05); if(S.end&&S.old&&S.in<1) G.draw(S.end); G.draw('opened',{a:S.end?S.in:1}); const q=1-ss(13.5,21,G.cam.w); if(q>0) drawClose(q); }
 };
-function drawClose(q,k){ const f=[.5,.5,.5,.5]; G.draw('linen_a',{a:q,f:[.5,.5,0,.5]}); G.draw('linen_b',{a:q,f:[.5,.5,.5,0]}); G.draw('strip_00b',{a:q,f:[0,0,.3,.45],clip:[4.4,-99,15.6,99]}); drawHang(G,{a:q,tug:0}); G.draw('hitch',{sprite:1,a:q}); }
+function drawClose(q){ G.draw('linen_a',{a:q,f:[.5,.5,0,.5]}); G.draw('linen_b',{a:q,f:[.5,.5,.5,0]}); G.draw('strip_00b',{a:q,f:[.5,.5,.3,.45],clip:[4.4,-99,15.6,99]}); drawHang(G,{a:q,tug:0}); G.draw('hitch',{sprite:1,a:q}); }
 
 const PXROW=()=>clamp(H*.098,66,104);               // 滑多少像素织一行
 const Knit={
@@ -121,10 +123,11 @@ const Knit={
     // 还没动手，或者停太久：线往下轻轻一坠
     const wait=s.t<=T0+.001?1.0:7; if(s.idle>wait&&!(s.gate!=null&&s.t>5.9)){ const c=(s.idle-wait)%3.0; s.hint=ss(0,.5,c)*(1-ss(.62,1.5,c)); } else s.hint*=Math.exp(-dt/.15);
     const st=knitState(Math.max(0,s.t)); const px=s.t>0&&st.f>0&&st.f<1?10+clamp((st.x-10)/6,-1,1)*.55:10; s.px+=(px-s.px)*(1-Math.exp(-dt/.35));
+    if(s.t>1&&Math.abs(s.sp)<.2&&s.idle>.4&&!busy.size) for(let i=0;i<FULLN;i++) if(!G.tex['full_'+i]){ need('full_'+i); break; }
     if(s.t>=39.999&&need('base_day','full_0','full_1','full_2','full_3','full_4','full_5')) go(Reveal); else if(s.t>28) need('base_day','full_0','full_1','full_2','full_3','full_4','full_5'); },
   stock(t){ const j=clamp(Math.floor(t),0,39); let ok=need('linen_a','linen_b','tip_l','tip_r','shade_l','shade_r','strand_h'); for(let k=j;k<=j+1;k++) if(k>=1&&!need(S2(k))) ok=false; if(t<0&&!need('strip_00b','hitch','strand_l')) ok=false; if(t<1&&!need('strip_00b')) ok=false; for(let k=j+2;k<=Math.min(40,j+5);k++) need(S2(k)); for(let k=j-1;k>=Math.max(1,j-2);k--) need(S2(k));
     for(const n in G.tex) if(/^strip_\d\d$/.test(n)){ const k=+n.slice(6); if(k<j-5||k>j+8) drop(n); } if(t>3) drop('strip_00','hitch','strand_l');
-    const yn=K.ny(Math.max(0,t)), lo=yn-10*asp*.62-1.5, hi=yn+1; for(let i=0;i<FULLN;i++){ const r=G.rects['full_'+i]; if(!r) continue; if(r[1]<hi+3&&r[3]>lo){ const g=need('full_'+i); if(!g&&r[1]<hi) ok=false; } else if((r[3]<lo-6||r[1]>hi+9)&&t<28) drop('full_'+i); } return ok; },
+    const yn=K.ny(Math.max(0,t)), lo=yn-10*asp*.62-1.5, hi=yn+1; for(let i=0;i<FULLN;i++){ const r=G.rects['full_'+i]; if(!r) continue; if(r[1]<hi+3&&r[3]>lo){ const g=need('full_'+i); if(!g&&r[1]<hi) ok=false; } } return ok; },
   down(){ S.v=0; S.tapTo=null; S.p0=S.pos; S.hist=[]; },
   move(dx,dy,e){ const s=S; if(!s.ax){ if(Math.hypot(P.x-P.x0,P.y-P.y0)<6) return; s.ax=Math.abs(P.x-P.x0)>Math.abs(P.y-P.y0)*1.3?'x':'y'; }
     const d=s.ax==='x'?dx:dy; if(!s.dir&&Math.abs(d)>.5) s.dir=Math.sign(d); if(!s.dir) return; const r=d*s.dir/PXROW(); s.pos=clamp(s.pos+r,T0,40); if(Math.abs(r)>.004) s.last=Math.sign(r); s.hist.push([now(),r]); if(s.hist.length>12) s.hist.shift(); if(s.t<=T0+.01&&s.pos<=T0) { s.dir=0; } },
@@ -141,14 +144,14 @@ const Reveal={
     if(S.t>this.fill[1]+.35&&!S.said){ S.said=1; say('surprise'); $('shade').style.opacity=1; } if(S.t>this.fill[1]+7.2) this.next(); },
   up(){ if(S.t>this.fill[1]+2.6) this.next(); },
   next(){ if(need('night')) go(Night); },
-  draw(){ const k=ease5((S.t-this.back[0])/(this.back[1]-this.back[0])), a=closeCam(40,S.px), b=wideCam('knit'); G.cam=lerpCam(a,b,k); G.light=lightMix(CLOSE,NOL,k); G.begin(); G.draw('base_day'); const q=1-ss(11,15,G.cam.w); if(q>0){ G.draw('linen_a',{a:q}); G.draw('linen_b',{a:q}); } drawPiece(S.t<this.back[0]+.1); treeFill((S.t-this.fill[0])/(this.fill[1]-this.fill[0])); }
+  draw(){ const k=ease5((S.t-this.back[0])/(this.back[1]-this.back[0])), a=closeCam(40,S.px), b=wideCam('knit'); G.cam=lerpCam(a,b,k); G.light=lightMix(CLOSE,NOL,k); G.begin(); G.draw('base_day'); const q=1-ss(11,15,G.cam.w); if(q>0){ G.draw('linen_a',{a:q}); G.draw('linen_b',{a:q}); } drawPiece(1-ss(this.back[1]-.5,this.back[1]+.5,S.t)); treeFill((S.t-this.fill[0])/(this.fill[1]-this.fill[0])); }
 };
-function drawPiece(){ drawFull(G,{f:[.3,.3,.4,.5],top:.5}); }
-function treeFill(p){ if(p<=0) return; G.warp=[K.W0,K.W1,99,0]; if(p>=1.15) G.draw('tree',{f:[.12,.12,.12,.12]}); else G.draw('tree',{f:[.12,.12,.12,.12],g:[4.32,.72,p*31,1]}); }
+const drawPiece=a=>{ if(a>0) drawFull(G,{f:[.3,.3,.4,.5],top:.5,a}); };   // 近景用的高清织片；拉远停稳后让位给按全景尺寸直接渲染的那张
+function treeFill(p){ if(p<=0) return; G.warp=[K.W0,K.W1,99,0]; if(p>=1.15) G.draw('tree',{}); else G.draw('tree',{g:[4.32,.72,p*31,1]}); }
 const Night={
   enter(){ S={t:0,n:0}; hush('surprise'); Sound.night(); },
-  update(dt){ S.t+=dt; const at=[3.6,6.6,10.0]; const ps=words.ending.querySelectorAll('.p'); for(let i=0;i<ps.length;i++) if(S.t>(at[i]!=null?at[i]:10+3*(i-2))) ps[i].classList.add('on'); const end=ps.length>3?10+3*(ps.length-3):10; if(S.t>end+4.5) $('again').classList.add('on'); if(S.t>6.2){ drop('base_day','tree'); for(let i=0;i<FULLN;i++) drop('full_'+i); } S.still=S.t>40; },
-  draw(){ G.cam=wideCam('knit'); G.cam.w*=1-.012*ss(0,30,S.t); G.light=NOL.slice(); G.begin(); if(S.t<6.2){ G.draw('base_day'); drawPiece(); treeFill(2); } const p=clamp(S.t/5.6,0,1); G.draw('night',{a:1,n:p<1?[11,16,p*p*(3-2*p),.0032]:[0,0,0,0]}); }
+  update(dt){ S.t+=dt; const at=[3.6,6.6,10.0]; const ps=words.ending.querySelectorAll('.p'); for(let i=0;i<ps.length;i++) if(S.t>(at[i]!=null?at[i]:10+3*(i-2))) ps[i].classList.add('on'); const end=ps.length>3?10+3*(ps.length-3):10; if(S.t>end+4.5&&!S.bye) $('again').classList.add('on'); for(let i=0;i<FULLN;i++) drop('full_'+i); if(S.t>6.2) drop('base_day','tree'); if(S.t>40) S.still=true; },
+  draw(){ G.cam=wideCam('knit'); G.cam.w*=1-.012*ss(0,30,S.t); G.light=NOL.slice(); G.begin(); if(S.t<6.2){ G.draw('base_day'); treeFill(2); } const p=clamp(S.t/5.6,0,1); G.draw('night',{a:1,n:p<1?[11,16,p*p*(3-2*p),.0032]:[0,0,0,0]}); }
 };
 
 function go(n){ const prev=S; if(scene&&scene.leave) scene.leave(); scene=n; n.enter(prev); document.documentElement.dataset.scene=Object.keys(ALL).find(k=>ALL[k]===n); }
@@ -169,14 +172,14 @@ function bind(){
   $('mute').addEventListener('click',()=>{ Sound.start(); $('mute').classList.toggle('off',Sound.toggle()); });
   $('again').addEventListener('click',again);
   addEventListener('resize',size); addEventListener('orientationchange',()=>setTimeout(size,250));
-  document.addEventListener('visibilitychange',()=>Sound.away(document.hidden));
+  document.addEventListener('visibilitychange',()=>{ Sound.away(document.hidden); if(!document.hidden) wake(); }); addEventListener('pageshow',wake);
 }
 /* 从头再来一遍 */
-async function again(){ $('again').classList.remove('on'); $('dark').style.opacity=1; Sound.again(); await sleep(1500); for(const p of words.ending.querySelectorAll('.p')) p.classList.remove('on'); $('shade').style.opacity=0; for(const n of Object.keys(G.tex)) G.free(n); Open.r=null; await first(); }
+async function again(){ if(S.bye) return; S.bye=1; S.still=false; $('again').classList.remove('on'); $('dark').style.opacity=1; Sound.again(); await sleep(1500); for(const p of words.ending.querySelectorAll('.p')) p.classList.remove('on'); $('shade').style.opacity=0; for(const n of Object.keys(G.tex)) G.free(n); Open.r=null; await first(); }
 async function first(){ go(Bow); while(!(G.tex.parcel&&S.reel.has(0))) await sleep(20); await sleep(60); $('dark').style.opacity=0; setTimeout(()=>{ if(scene===Bow&&S.mode!=='auto'&&S.mode!=='run') say('opening'); },700); $('mute').classList.add('on'); }
 
 let last=0;
-function frame(ms){ requestAnimationFrame(frame); const dt=clamp((ms-last)/1000,.001,.05); last=ms; if(!scene||lost) return; clock+=dt; if(scene===Night&&S.still&&!S.redraw) return; scene.update(dt); scene.draw(); if(DBG) DBG(dt); }
+function frame(ms){ requestAnimationFrame(frame); const dt=clamp((ms-last)/1000,.001,.05); last=ms; if(!scene||lost) return; clock+=dt; if(scene===Night&&S.still) return; scene.update(dt); scene.draw(); if(DBG) DBG(dt); }
 let DBG=null;
 
 async function fonts(){ if(!self.FontFace) return; const add=async(n,r)=>{ const f=new FontFace('ZQ',(await bytes(M.font[n])).slice().buffer,r?{unicodeRange:r}:{}); await f.load(); document.fonts.add(f); };
@@ -187,7 +190,7 @@ async function start(){
   setWords(); await fonts();
   try{ G=new GL(cv); }catch(e){ size(); return Plain.start({M,bitmap,bytes,say,hush,words,first:setWords}); }
   G.rects={}; for(const n in M.img) G.rects[n]=M.img[n].r;
-  cv.addEventListener('webglcontextlost',e=>{ e.preventDefault(); lost=true; }); cv.addEventListener('webglcontextrestored',()=>{ G.tex={}; G.init(); lost=false; if(S.reel) S.reel.slot.clear(),S.reel.free=['fa','fb','fc']; need(...({Bow:['parcel'],Open:['opened'],Push:['opened'],Knit:[],Reveal:['base_day','tree','night'],Night:['night','base_day','tree']}[Object.keys(ALL).find(k=>ALL[k]===scene)]||[])); if(scene===Reveal||scene===Night) for(let i=0;i<FULLN;i++) need('full_'+i); });
+  cv.addEventListener('webglcontextlost',e=>{ e.preventDefault(); lost=true; }); cv.addEventListener('webglcontextrestored',()=>{ G.tex={}; G.init(); lost=false; wake(); for(const r of [S.reel,S.old,Open.r]) if(r) r.reset(); need(...({Bow:['parcel'],Open:['opened'],Push:['opened'],Knit:[],Reveal:['base_day','tree','night'],Night:['night','base_day','tree']}[Object.keys(ALL).find(k=>ALL[k]===scene)]||[])); if(scene===Reveal) for(let i=0;i<FULLN;i++) need('full_'+i); });
   size(); bind(); requestAnimationFrame(frame); if(location.hash.includes('skip')){ go(Knit); $('dark').style.opacity=0; } else await first(); Sound.prepare(bytes,M.snd); pack('pull').then(()=>pack('open')).then(()=>pack('knit')).then(()=>pack('end'));
 }
 start();

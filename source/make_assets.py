@@ -88,7 +88,7 @@ def main():
     for f in sorted(glob.glob(OUT+'pull_*.png')): n=os.path.splitext(os.path.basename(f))[0]; patch(n,n,'parcel_1236',q=72)
     for f in sorted(glob.glob(OUT+'open_*.png')): plain(os.path.splitext(os.path.basename(f))[0],q=66)
     # reveal and ending
-    plain('tree',q=82); plain('base_day',q=84); plain('night',q=84)
+    patch('tree','tree_day','base_day',q=88,thr=7,grow=2); plain('base_day',q=84); plain('night',q=84)
     json.dump(meta,open(META,'w'),indent=0,sort_keys=True)
     sz={}
     for f in glob.glob(DST+'*.webp'): k=re.sub(r'_?\d+b?$','',os.path.splitext(os.path.basename(f))[0]); sz[k]=sz.get(k,0)+os.path.getsize(f)

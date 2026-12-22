@@ -27,7 +27,6 @@ def linen_hi():
     reset(); add_cloth(); lights(); cam(); shoot('linen_hi.png',(4.2,15.8,-13.4,37.03),spp=40)
 if __name__=='__main__':
     jobs=[(strip,5),(strip,6),(strip,7),(band,0),(linen_hi,),(strip,8),(band,1)]+[(strip,j) for j in range(1,40) if j not in (5,6,7,8)]+[(band,b) for b in range(2,NB)]
-    jobs+=[(lambda b: band(3,True,(12.4,18.6,3.7,23.7),'tree.png'),0)]
     for f,*a in jobs:
         try: f(*a)
         except Exception as e: print('FAILED',f,a,e,flush=True)
