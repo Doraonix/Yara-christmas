@@ -2,7 +2,7 @@
 针都还在、线都没剪。用法：python render_final.py [base_day night] ，或 python render_final.py test '{"fw":360,...}'"""
 from gift import *
 import os
-def scene(tree,q=.8,fine=0.):
+def scene(tree,q=.8,fine=0.):                 # q=.8, fine=0 is exactly the yarn of the approved sample
     reset(); K=knit(tree); kw=yarn_kw(q,fine); p=rows_parts(K,range(1,ROWS+1),ROWS,kw); cast_on(K,kw,p); tail_parts(K,kw,p)
     add_hair('knit',p,mat_wool(transl=.45)); needle(needle_y(ROWS)); add_cloth()
 def night_lights(key=.05,env=.66,fill=.5,pool=9.5,px=12.,py=26.,pz=14.5,tx=15.6,ty=17.2,size=4.5,spread=102,col=(1,.66,.36),kcol=(1,.74,.50)):
@@ -11,12 +11,12 @@ def night_lights(key=.05,env=.66,fill=.5,pool=9.5,px=12.,py=26.,pz=14.5,tx=15.6,
     if pool>0: area('pool',(px,py,pz),(tx,ty,0),size,150*pool,col,spread=spread)
 def day():
     if not os.path.exists(OUT+'base_day.png'):
-        scene(False,.8,.35); lights(); cam(); shoot('base_day.png',(CX-FW/2,CX+FW/2,CY-40,CY+40),fw=1440,spp=48)
+        scene(False); lights(); cam(); shoot('base_day.png',(CX-FW/2,CX+FW/2,CY-40,CY+40),fw=1440,spp=48)
     if not os.path.exists(OUT+'tree_day.png'):                 # only the part that gets filled in
-        scene(True,.8,.35); lights(); cam(); shoot('tree_day.png',(12.0,19.0,3.2,24.2),fw=1440,spp=56)
+        scene(True); lights(); cam(); shoot('tree_day.png',(12.0,19.0,3.2,24.2),fw=1440,spp=56)
 def night(**k):
     if os.path.exists(OUT+'night.png'): return
-    scene(True,.8,.35); night_lights(**k); cam(); shoot('night.png',(CX-FW/2,CX+FW/2,CY-40,CY+40),fw=1440,spp=64,noise=.012)
+    scene(True); night_lights(**k); cam(); shoot('night.png',(CX-FW/2,CX+FW/2,CY-40,CY+40),fw=1440,spp=64,noise=.012)
 if __name__=='__main__':
     if sys.argv[1:2]==['test']:
         scene(True,.35); 

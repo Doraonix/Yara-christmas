@@ -3,13 +3,16 @@ import re,sys,json,os,glob
 import numpy as np
 from PIL import Image
 OUT='render/out/'; DST='web/assets/'; CX,CY,FW=11.0,6.3,28.4
+# 每张图渲染时整个画面的宽度（像素）；没写的都是 3240
+WIDTH={'base_day':1440,'tree_day':1440,'night':1440,'parcel':1440,'opened':1440,'parcel_1236':1236,'pull_':1236,'open_':960}
+def width(n): return WIDTH.get(n) or next((v for k,v in WIDTH.items() if k.endswith('_') and n.startswith(k)),3240)
 def shots():
     d={}
     for f in sorted(glob.glob(OUT+'*.log'),key=os.path.getmtime):
-        for m in re.finditer(r'SHOT (\S+) px=\((\d+),(\d+),(\d+),(\d+)\) size=\d+x\d+(?: fw=(\d+) fh=(\d+))?',open(f).read()):
-            n,l,t,r,b,fw,fh=m.groups(); fw=int(fw or 3240); fh=int(fh or round(fw*2676/1236)); p=fw/FW
+        for m in re.finditer(r'SHOT (\S+) px=\((\d+),(\d+),(\d+),(\d+)\)',open(f).read()):
+            n,l,t,r,b=m.groups(); n=os.path.splitext(os.path.basename(n))[0]; fw=width(n); fh=int(round(fw*2676/1236)); p=fw/FW
             X=lambda x:(int(x)-fw/2)/p+CX; Y=lambda y:CY-(int(y)-fh/2)/p
-            d[os.path.splitext(os.path.basename(n))[0]]=[X(l),Y(b),X(r),Y(t)]
+            d[n]=[X(l),Y(b),X(r),Y(t)]
     return d
 def grade(a):
     """the exact grade of the approved sample"""
@@ -84,11 +87,11 @@ def main():
     shade('shade_r','tip_r'); shade('shade_l','tip_l')
     patch('hitch','strip_00','strip_00b',q=88,box=(7.6,-.42,12.2,2.0),thr=3.5,fade=(-.40,-.12))
     # opening
-    plain('parcel',q=84); plain('opened',q=84)
+    plain('parcel',q=84,m=1); plain('opened',q=84,m=1)
     for f in sorted(glob.glob(OUT+'pull_*.png')): n=os.path.splitext(os.path.basename(f))[0]; patch(n,n,'parcel_1236',q=72)
     for f in sorted(glob.glob(OUT+'open_*.png')): plain(os.path.splitext(os.path.basename(f))[0],q=66)
     # reveal and ending
-    patch('tree','tree_day','base_day',q=88,thr=7,grow=2); plain('base_day',q=84); plain('night',q=84)
+    patch('tree','tree_day','base_day',q=88,thr=7,grow=2); plain('base_day',q=84,m=1); plain('night',q=84,m=1)
     json.dump(meta,open(META,'w'),indent=0,sort_keys=True)
     sz={}
     for f in glob.glob(DST+'*.webp'): k=re.sub(r'_?\d+b?$','',os.path.splitext(os.path.basename(f))[0]); sz[k]=sz.get(k,0)+os.path.getsize(f)

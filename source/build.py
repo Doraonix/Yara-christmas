@@ -13,6 +13,7 @@ def where(k):
     if k in opn or k=='opened': return 'open'
     if k in('tree','base_day','night'): return 'end'
     return 'knit'
+PART=600000                                                     # 每段的字节数，必须是 3 的倍数
 order=['core','pull','open','knit','font','end','snd']; P={o:bytearray() for o in order}
 for k in sorted(img,key=lambda k:(where(k),k)):
     b=open(A+k+'.webp','rb').read(); p=where(k); img[k].update(p=p,o=len(P[p]),n=len(b)); P[p]+=b
@@ -27,9 +28,12 @@ font={}
 for k,p in (('zq0','core'),('zq1','font')): b=open(f'fonts/{k}.woff2','rb').read(); font[k]=dict(p=p,o=len(P[p]),n=len(b),u=ur(f'fonts/{k}.woff2')); P[p]+=b
 snd={}
 for f in sorted(glob.glob(W+'sound/*.mp3')): b=open(f,'rb').read(); k=os.path.splitext(os.path.basename(f))[0]; snd[k]=dict(p='snd',o=len(P['snd']),n=len(b)); P['snd']+=b
-M=dict(img=img,packs={k:len(v) for k,v in P.items()},pull=pull,pullN=min(info['n'],len(pull)),pullD=[round(x,3) for x in info['d'][:info['n']]],open=opn,font=font,snd=snd)
+M=dict(img=img,packs={k:[len(v),max(1,-(-len(v)//PART))] for k,v in P.items()},pull=pull,pullN=min(info['n'],len(pull)),pullD=[round(x,3) for x in info['d'][:info['n']]],open=opn,font=font,snd=snd)
 def pk(n):
-    s=base64.b64encode(bytes(P[n])).decode(); return f'<script type="text/plain" id="p-{n}">\n'+'\n'.join(s[i:i+8000] for i in range(0,len(s),8000))+'\n</script>'
+    o=[]
+    for k in range(M['packs'][n][1]):
+        s=base64.b64encode(bytes(P[n][k*PART:(k+1)*PART])).decode(); o.append(f'<script type="text/plain" id="p-{n}-{k}">\n'+'\n'.join(s[i:i+8000] for i in range(0,len(s),8000))+'\n</script>')
+    return '\n'.join(o)
 strip=lambda s: s.strip()
 code='const MANIFEST='+json.dumps(M,separators=(',',':'))+';\n'+'\n'.join(strip(rd(f)) for f in('gl.js','knit.js','sound.js','plain.js','app.js'))
 h=rd('index.src.html'); rep=lambda h,k,v: h.replace(k,v,1)

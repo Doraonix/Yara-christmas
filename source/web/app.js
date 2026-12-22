@@ -3,22 +3,25 @@
 const $=i=>document.getElementById(i), stage=$('stage'), cv=$('cv'), M=MANIFEST, now=()=>performance.now()/1000;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
-/* ───────── 素材：每一包是一段 base64，边播边解 ───────── */
+/* ───────── 素材：每一包拆成若干段 base64，排在网页后面，边解析边解码；用到哪张就只等到哪张 ───────── */
 const packs={};
-function pack(n){ return packs[n]||(packs[n]=(async()=>{ let el; while(!(el=$('p-'+n))||!(el.nextElementSibling||document.readyState!=='loading')) await sleep(25);
-  const s=el.textContent, size=M.packs[n], out=new Uint8Array(size), W=8001*24; let o=0, t=performance.now();
-  for(let i=1;i<s.length&&o<size;i+=W){ const b=atob(s.slice(i,i+W)); for(let k=0,L=b.length;k<L;k++) out[o++]=b.charCodeAt(k); if(performance.now()-t>7){ await sleep(0); t=performance.now(); } }
-  el.remove(); return out; })()); }
-const bytes=async i=>{ const b=await pack(i.p); return b.subarray(i.o,i.o+i.n); };
+function pack(n){ if(packs[n]) return packs[n].all; const P=packs[n]={buf:new Uint8Array(M.packs[n][0]),got:0,wait:[]}; P.all=(async()=>{ const W=8001*20; let o=0,t=performance.now();
+  for(let k=0;k<M.packs[n][1];k++){ let el; while(!(el=$('p-'+n+'-'+k))||!(el.nextElementSibling||document.readyState!=='loading')) await sleep(25);
+    const s=el.textContent; el.remove(); for(let i=1;i<s.length;i+=W){ const b=atob(s.slice(i,i+W)); for(let j=0,L=b.length;j<L;j++) P.buf[o++]=b.charCodeAt(j); P.got=o; if(performance.now()-t>6){ P.wait=P.wait.filter(w=>w[0]>o||(w[1](),false)); await sleep(0); t=performance.now(); } } }
+  P.got=Infinity; for(const w of P.wait) w[1](); P.wait=[]; })(); return P.all; }
+const bytes=async i=>{ pack(i.p); const P=packs[i.p]; if(P.got<i.o+i.n) await new Promise(r=>P.wait.push([i.o+i.n,r])); return P.buf.subarray(i.o,i.o+i.n); };
 async function bitmap(n){ const i=M.img[n], blob=new Blob([await bytes(i)],{type:'image/webp'});
   if(self.createImageBitmap){ try{ return await createImageBitmap(blob,{premultiplyAlpha:i.a?'premultiply':'none',colorSpaceConversion:'none'}); }catch(e){} }
   const im=new Image(); im.src=URL.createObjectURL(blob); await im.decode(); URL.revokeObjectURL(im.src); return im; }
 const done=b=>{ if(b&&b.close) b.close(); };
 
 /* ───────── 贴图：用到才上传，用完就放 ───────── */
-let G=null, lost=false; const busy=new Map();
+let G=null, lost=false; const busy=new Map(), queue=[], mips=n=>!!M.img[n].m||cv.width<800;   // 低分辨率屏幕上所有图都要缩小显示，用多级缩放图避免布纹闪烁
 function need(...ns){ let ok=true; for(const n of ns){ if(G.tex[n]) continue; ok=false; if(!M.img[n]||busy.has(n)||lost) continue;
-  busy.set(n,bitmap(n).then(b=>{ if(!lost&&!dropped.has(n)) G.upload(n,b,M.img[n].r,{alpha:!!M.img[n].a,mip:!!M.img[n].m}); done(b); }).catch(e=>console.warn(n,e)).finally(()=>{ busy.delete(n); dropped.delete(n); })); } return ok; }
+  busy.set(n,1); bitmap(n).then(b=>{ if(b.width*b.height>5e5) queue.push({n,b,y:0}); else { if(!lost&&!dropped.has(n)) G.upload(n,b,M.img[n].r,{alpha:!!M.img[n].a,mip:mips(n)}); end(n,b); } }).catch(e=>{ console.warn(n,e); end(n); }); } return ok; }
+const end=(n,b)=>{ done(b); busy.delete(n); dropped.delete(n); };
+/* 大图分几帧上传，每帧只传一条，画面就不会顿一下 */
+function pump(){ const q=queue[0]; if(!q) return; if(lost||dropped.has(q.n)){ if(q.t) G.g.deleteTexture(q.t.t); queue.shift(); end(q.n,q.b); return; } if(!q.t) q.t=G.slices(q.b,{mip:mips(q.n)}); q.y=q.t.part(q.y,Math.ceil(4.5e5/q.b.width)); if(q.y>=q.b.height){ q.t.finish(q.n,M.img[q.n].r); queue.shift(); end(q.n,q.b); } }
 const dropped=new Set();
 function drop(...ns){ for(const n of ns){ if(busy.has(n)) dropped.add(n); G.free(n); } }
 /* 连续画面：提前解几帧，只留附近的 */
@@ -30,7 +33,7 @@ class Reel{ static k=0;
   has(i){ return this.slot.has(i)||this.c.has(i); }
   /* 返回这一帧的贴图名；还没解好就返回 null */
   tex(i,keep){ if(this.slot.has(i)){ const s=this.slot.get(i); this.slot.delete(i); this.slot.set(i,s); return s; } const b=this.c.get(i); if(!b) return null;
-    let s=this.free.pop(); if(!s){ for(const [k,v] of this.slot) if(k!==keep){ s=v; this.slot.delete(k); break; } } const im=M.img[this.n[i]]; G.upload(s,b,im.r,{alpha:!!im.a}); this.slot.set(i,s); return s; }
+    let s=this.free.pop(); if(!s){ for(const [k,v] of this.slot) if(k!==keep){ s=v; this.slot.delete(k); break; } } const im=M.img[this.n[i]]; G.upload(s,b,im.r,{alpha:!!im.a,mip:cv.width<800}); this.slot.set(i,s); return s; }
   near(i){ let best=null; for(const k of [...this.slot.keys(),...this.c.keys()]) if(best==null||Math.abs(k-i)<Math.abs(best-i)) best=k; return best; }
   end(){ this.dead=1; for(const b of this.c.values()) done(b); this.c.clear(); for(const s of this.slot.values()) G.free(s); this.slot.clear(); }
 }
@@ -179,7 +182,7 @@ async function again(){ if(S.bye) return; S.bye=1; S.still=false; $('again').cla
 async function first(){ go(Bow); while(!(G.tex.parcel&&S.reel.has(0))) await sleep(20); await sleep(60); $('dark').style.opacity=0; setTimeout(()=>{ if(scene===Bow&&S.mode!=='auto'&&S.mode!=='run') say('opening'); },700); $('mute').classList.add('on'); }
 
 let last=0;
-function frame(ms){ requestAnimationFrame(frame); const dt=clamp((ms-last)/1000,.001,.05); last=ms; if(!scene||lost) return; clock+=dt; if(scene===Night&&S.still) return; scene.update(dt); scene.draw(); if(DBG) DBG(dt); }
+function frame(ms){ requestAnimationFrame(frame); const dt=clamp((ms-last)/1000,.001,.05); last=ms; if(!scene||lost) return; clock+=dt; if(scene===Night&&S.still) return; const t=DBG&&performance.now(); pump(); scene.update(dt); scene.draw(); if(DBG) DBG(dt,performance.now()-t); }
 let DBG=null;
 
 async function fonts(){ if(!self.FontFace) return; const add=async(n,r)=>{ const f=new FontFace('ZQ',(await bytes(M.font[n])).slice().buffer,r?{unicodeRange:r}:{}); await f.load(); document.fonts.add(f); };
@@ -188,7 +191,7 @@ async function fonts(){ if(!self.FontFace) return; const add=async(n,r)=>{ const
 if(location.hash.includes('debug')) self.YARA={Sound,get scene(){return document.documentElement.dataset.scene},get S(){return S},get G(){return G},go:n=>go(ALL[n]),ALL,need,set dbg(f){DBG=f},M,fitAll,setWords,size};
 async function start(){
   setWords(); await fonts();
-  try{ G=new GL(cv); }catch(e){ size(); return Plain.start({M,bitmap,bytes,say,hush,words,first:setWords}); }
+  try{ G=new GL(cv); }catch(e){ size(); return Plain.start({M,bytes,say,hush,words,date:j=>{ showDate(j); words.date.classList.toggle('on',j>0); }}); }
   G.rects={}; for(const n in M.img) G.rects[n]=M.img[n].r;
   cv.addEventListener('webglcontextlost',e=>{ e.preventDefault(); lost=true; }); cv.addEventListener('webglcontextrestored',()=>{ G.tex={}; G.init(); lost=false; wake(); for(const r of [S.reel,S.old,Open.r]) if(r) r.reset(); need(...({Bow:['parcel'],Open:['opened'],Push:['opened'],Knit:[],Reveal:['base_day','tree','night'],Night:['night','base_day','tree']}[Object.keys(ALL).find(k=>ALL[k]===scene)]||[])); if(scene===Reveal) for(let i=0;i<FULLN;i++) need('full_'+i); });
   size(); bind(); requestAnimationFrame(frame); if(location.hash.includes('skip')){ go(Knit); $('dark').style.opacity=0; } else await first(); Sound.prepare(bytes,M.snd); pack('pull').then(()=>pack('open')).then(()=>pack('knit')).then(()=>pack('end'));

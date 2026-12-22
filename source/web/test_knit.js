@@ -8,7 +8,7 @@ const {chromium}=require('playwright'); const [,,file,out]=process.argv; const f
  const shot=async n=>p.screenshot({path:`${out}/${n}.png`});
  const c=await p.context().newCDPSession(p); const touch=(type,x,y)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
  const swipe=async(y0,y1,n,ms,end=true)=>{ await touch('touchStart',206,y0); for(let i=1;i<=n;i++){ await touch('touchMove',206,y0+(y1-y0)*i/n); await p.waitForTimeout(ms); } if(end) await touch('touchEnd'); };
- console.log('start',await st()); await shot('k0'); if(process.env.STILL){ for(const [n,v] of JSON.parse(process.env.STILL)){ await p.evaluate(v=>{ const K=YARA.ALL.Knit; K.update=()=>{}; YARA.S.t=v; YARA.S.sway=0; K.stock(v); },v); await p.waitForTimeout(700); await shot(n); } await b.close(); return; }
+ console.log('start',await st()); await shot('k0'); if(process.env.STILL){ for(const [n,v] of JSON.parse(process.env.STILL)){ await p.evaluate(v=>{ const K=YARA.ALL.Knit; K.update=()=>{}; YARA.S.t=v; YARA.S.sway=0; K.stock(v); },v); await p.waitForFunction(v=>YARA.ALL.Knit.stock(v),v,{timeout:20000,polling:50}); await p.waitForTimeout(250); await shot(n); } await b.close(); return; }
  await swipe(300,345,8,16,false); await p.waitForTimeout(350); console.log('half a row, finger still down',await st()); await shot('k1'); await touch('touchEnd'); await p.waitForTimeout(900); console.log('released',await st());
  await swipe(300,560,10,16); await p.waitForTimeout(1200); console.log('normal swipe down',await st()); await shot('k2');
  await swipe(560,300,10,16); await p.waitForTimeout(1200); console.log('swipe back',await st());
