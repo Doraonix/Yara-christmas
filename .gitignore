@@ -7,3 +7,5 @@ source/**/tmp/
 source/render/sim/*.so
 source/render/sim/*.npy
 source/render/sim/*.png
+source/fonts/package/
+source/fonts/*.tgz
