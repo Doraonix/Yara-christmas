@@ -27,7 +27,7 @@ void main(){
   if(uN.w>0.){ vec2 d=vP-uN.xy; a*=smoothstep(0.,1.,uN.z*(1.+.75)-.75*exp(-dot(d,d)*uN.w)); }          // 从四周往中间变
   if(uKM.w>0.){ vec2 k=(vQ-uKR.xy)/(uKR.zw-uKR.xy); if(k.x>0.&&k.x<1.&&k.y>-.3&&k.y<1.3){ float m=smoothstep(.05,.20,(uKM.x-vQ.x)*uKM.y), b=texture(uK,vec2(k.x,1.-clamp(k.y,.02,.98))).r; if(uKM.w>1.5) m*=smoothstep(.06,.30,k.y); else b=smoothstep(.30,.80,b); a*=1.-b*m; } }   // 被线圈挡住的地方
   float gl=0.;
-  if(uG.w>0.){ float x=vP.x-warp(vP), v=abs(2.*fract(x)-1.); vec2 q=vec2(x,(vP.y-uG.x-.32*v)/uG.y); vec2 id=floor(q); float r=h12(id*7.31+2.7); float k=clamp((uG.z-id.y*uG.w-r*uG.w*1.6-(q.y-id.y)*1.5)/.7,0.,1.); a*=k*k*(3.-2.*k); gl=k*(1.-k)*.5; }   // 一针一针填上，前沿顺着针脚的 V 形往上走
+  if(uG.w>0.){ float x=vP.x-warp(vP), v=abs(2.*fract(x)-1.); float yy=vP.y+4.46e-4*(vP.y-6.3)*(vP.y-6.3); vec2 q=vec2(x,(yy-uG.x-.32*v)/uG.y); vec2 id=floor(q); float r=h12(id*7.31+2.7); float k=clamp((uG.z-id.y*uG.w-r*uG.w*1.6-(q.y-id.y)*1.5)/.7,0.,1.); a*=k*k*(3.-2.*k); gl=k*(1.-k)*.5; }   // 一针一针填上，前沿顺着针脚的 V 形往上走
   if(a<=.002) discard;
   vec4 c=texture(uT,uv,uB); c.rgb*=uC.rgb*(1.+gl); if(uS.z>0.) c.rgb*=1.-uS.z*(1.-smoothstep(0.,1.,(vP.x-uS.x)/(uS.y-uS.x)));
   o=vec4(lit(c.rgb+(h12(gl_FragCoord.xy)-.5)/255.*uOp),c.a)*a;
