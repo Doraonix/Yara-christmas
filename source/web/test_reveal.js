@@ -1,0 +1,7 @@
+// 揭晓和结尾的定格：node test_reveal.js 页面.html 输出目录 '[["名字","Reveal",时刻],...]'
+const {chromium}=require('playwright'); const [,,file,out,list]=process.argv; const fs=require('fs'); fs.mkdirSync(out,{recursive:true});
+(async()=>{ const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}); const p=await b.newPage({viewport:{width:+(process.env.VW||412),height:+(process.env.VH||892)},deviceScaleFactor:+(process.env.DPR||1)}); p.on('pageerror',e=>console.log('PAGE',e.message));
+ await p.goto('file://'+require('path').resolve(file)+'#debug-skip'); await p.waitForFunction(()=>self.YARA&&YARA.scene==='Knit',null,{timeout:60000});
+ await p.evaluate(()=>{ const s=YARA.S; YARA.skipText(); s.t=s.pos=39.7; s.last=1; }); await p.waitForFunction(()=>YARA.scene==='Reveal',null,{timeout:60000});
+ for(const [n,sc,t] of JSON.parse(list)){ if(sc!==await p.evaluate(()=>YARA.scene)) await p.evaluate(s=>{ YARA.S.t=0; YARA.go(s); },sc); await p.evaluate(()=>YARA.need('base_day','tree','night')); await p.waitForFunction(()=>YARA.need('base_day','tree','night'),null,{timeout:30000}).catch(()=>console.log('missing pictures')); await p.evaluate(([sc,t])=>{ const A=YARA.ALL[sc]; if(!A.u0) A.u0=A.update; A.update=function(dt){ if(YARA.S.t<t) A.u0.call(A,Math.min(.25,t-YARA.S.t)); }; },[sc,t]); await p.waitForFunction(t=>YARA.S.t>=t-1e-3,t,{timeout:60000}); await p.waitForTimeout(sc==='Night'&&t>5||t>9?2600:350); await p.screenshot({path:`${out}/${n}.png`}); }
+ await b.close(); })();

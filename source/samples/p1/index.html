@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>四十行</title>
+<link rel="stylesheet" href="../zq/result.css"><style>
+html,body{margin:0;height:100%;background:#0b1511;overflow:hidden}
+.bg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.shade{position:fixed;left:0;right:0;bottom:0;height:36%;background:linear-gradient(#0a140f00,#0a140f8c 55%,#080f0cbd)}
+.t{position:fixed;left:32px;right:32px;bottom:92px;color:#f0e7d6;font-family:'Zhuque Fangsong (technical preview)',serif}
+.t p{margin:0;font-size:25px;line-height:1.72;letter-spacing:.075em;text-shadow:0 1px 14px #06100c99}
+.t small{display:block;margin-top:16px;font-size:13.5px;letter-spacing:.13em;color:#cfc4ae;opacity:.92}
+.mute{position:fixed;right:20px;top:26px;width:22px;height:22px;opacity:.6}
+</style></head><body><img class="bg" src="bg.webp"><div class="shade"></div>
+<svg class="mute" viewBox="0 0 24 24" fill="none" stroke="#f0e7d6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.600v4.800h3.200L12 18.400V5.600L7.200 9.600z"/><path d="M15.400 9.200c1.500 1.600 1.500 4 0 5.600M17.900 6.800c2.800 2.900 2.800 7.500 0 10.400"/></svg>
+<div class="t"><p>你的名字里，<br>本来就有一棵圣诞树。</p><small>11.16 到 12.25，一天一行，四十行</small></div>
+<script>Promise.all([document.fonts.load("25px 'Zhuque Fangsong (technical preview)'","你的名字里，本来就有一棵圣诞树。到一天四十行"),document.querySelector('.bg').decode()]).then(()=>document.title='ready')</script></body></html>

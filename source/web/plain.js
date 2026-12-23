@@ -1,0 +1,15 @@
+/* 备用：手机不支持 WebGL2 时，用整张图片代替动画，点一下往下走一步。文案一句不少 */
+const Plain={async start(o){ const {M,bytes,say,hush,words}=o, $=i=>document.getElementById(i), box=$('plain'), stage=$('stage'), wait=ms=>new Promise(r=>setTimeout(r,ms)); box.style.display='block'; $('cv').style.display='none';
+  const W=()=>stage.clientWidth, H=()=>stage.clientHeight, load=async n=>{ const im=new Image(); im.src=URL.createObjectURL(new Blob([await bytes(M.img[n])],{type:'image/webp'})); await im.decode().catch(()=>{}); return im; };
+  // 和正常版同样的取景
+  const put=(el,r,mid)=>{ const c=o.cam(mid?'bow':'knit'), k=W()/c.w; Object.assign(el.style,{left:(r[0]-c.x+c.w/2)*k+'px',top:H()/2+(c.y-r[3])*k+'px',width:(r[2]-r[0])*k+'px',height:(r[3]-r[1])*k+'px'}); };
+  const show=async(n,mid)=>{ const im=await load(n); put(im,M.img[n].r,mid); box.append(im); im.getBoundingClientRect(); im.classList.add('on'); return im; };
+  const near=async j=>{ const c=document.createElement('canvas'), d=Math.min(devicePixelRatio||1,2), g=c.getContext('2d'), k=W()*d/10, yb=(j-1)*.72, top=yb+1.235+H()*d/k*.38; c.width=W()*d; c.height=H()*d; for(const [n,lo,hi] of [['linen_a',-99,99],['linen_b',-99,99],...[0,1,2,3,4,5].map(i=>['full_'+i,-99,yb-.88]),['strip_'+String(j).padStart(2,'0'),yb-1.1,99]]){ const r=M.img[n]&&M.img[n].r; if(!r||r[1]>Math.min(hi,top)||r[3]<top-c.height/k) continue; const im=await load(n), p=im.naturalHeight/(r[3]-r[1]), b=Math.max(lo,r[1]), t=Math.min(hi,r[3]); g.drawImage(im,0,(r[3]-t)*p,im.naturalWidth,(t-b)*p,(r[0]-5)*k,(top-t)*k,(r[2]-r[0])*k,(t-b)*k); } c.style.cssText='position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;transition:opacity 1.6s ease'; box.append(c); c.getBoundingClientRect(); c.style.opacity=1; };
+  const steps=[
+    async()=>{ await show('parcel',1); await show('pull_000',1); $('dark').style.opacity=0; $('mute').classList.add('on'); say('opening'); },
+    async()=>{ hush('opening'); await show('opened',1); for(const [j,l] of (await o.days()).reverse()) steps.splice(k,0,...l.map((t,i)=>async()=>{ if(i){ on=o.flip(on,t,1); return; } if(on) hush(on); await near(j); o.date(j); await wait(900); on=o.flip(null,t,0); })); },   // 每次约会：先换到那一行的近景，再一组一组看
+    async()=>{ if(on) hush(on); o.date(0); await show('base_day'); Sound.reveal(); await wait(2600); await show('tree'); await wait(2000); $('shade').style.opacity=1; say('surprise'); },
+    async()=>{ hush('surprise'); await show('night'); for(const p of words.ending.querySelectorAll('.p')){ await wait(2800); p.classList.add('on'); } } ];
+  let k=0,busy=false,on=null; const next=async()=>{ if(busy||k>=steps.length) return; busy=true; try{ await steps[k++](); }catch(e){ console.warn(e); } await wait(700); busy=false; };
+  $('mute').addEventListener('click',e=>{ e.stopPropagation(); Sound.start(); $('mute').classList.toggle('off',Sound.toggle()); });
+  stage.addEventListener('click',()=>{ Sound.start(); next(); }); document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false}); Sound.prepare(bytes,M.snd); await next(); }};

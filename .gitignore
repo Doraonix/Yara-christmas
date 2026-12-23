@@ -1,0 +1,11 @@
+__pycache__/
+node_modules/
+source/render/out/
+source/**/tmp/
+*.blend
+*.blend1
+source/render/sim/*.so
+source/render/sim/*.npy
+source/render/sim/*.png
+source/fonts/package/
+source/fonts/*.tgz
