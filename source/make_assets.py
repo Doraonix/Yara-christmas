@@ -160,21 +160,28 @@ def sheet(a,m,T,ap=8):
     return s,parts
 def cweb(path,rgb,q,opt='-m 6'):
     import subprocess; tmp=OUT+'_tmp.png'; Image.fromarray((np.clip(rgb,0,1)*255+.5).astype(np.uint8)).save(tmp,compress_level=1); subprocess.run(['cwebp','-quiet',*opt.split(),'-q',str(q),tmp,'-o',path],check=True); os.remove(tmp)
-def deltas(prefix,q=85,q0=90,tol=1.6,T=64):
+def deltas(prefix,q=85,q0=90,tol=1.6,T=64,qh=70):
     """a run of whole frames, kept as what changes. The page holds one large picture and pastes into it, so cloth that lies still stays exactly
     as it is (compressing every frame on its own makes it shimmer), and a phone has less than half to decode. In meta: b = parts
-    [place in the sheet x,y, place in the picture x,y, size w,h], s = size of the sheet. All frames are done again when one of them is new"""
+    [place in the sheet x,y, place in the picture x,y, size w,h], s = size of the sheet. 
+    A name with h at the end is a picture halfway between two others: what changes against the one before it. The page only lays it over for one
+    sixtieth of a second and can do without, so nothing builds on it and it is pressed a little harder (qh)"""
     from scipy.ndimage import uniform_filter
     names=sorted(n for n in S if n.startswith(prefix) and os.path.exists(OUT+n+'.png') and os.path.getsize(OUT+n+'.png'))
     if not any(fresh(n,n) for n in names): return
-    src=None
+    src=None; redo=False                                       # the pictures build on one another: from the first new one on, all are done again
     for n in names:
-        a=grade(load(n)[0],width(n)); H,W=a.shape[:2]
-        if src is None: src=a.copy(); cweb(DST+n+'.webp',a,q0); note(n,S[n]); meta[n]['s']=[W,H]; continue
-        d=uniform_filter(np.abs(a-src).max(2)*255,9); ny,nx=-(-H//T),-(-W//T); m=np.pad(d,((0,ny*T-H),(0,nx*T-W))).reshape(ny,T,nx,T).max((1,3))>tol
-        if not m.any(): m[0,0]=True
-        s,parts=sheet(a,m,T); cweb(DST+n+'.webp',s,q); note(n,S[n]); meta[n].update(b=parts,s=[s.shape[1],s.shape[0]])
-        for _,_,x,y,w,h in parts: src[y:y+h,x:x+w]=a[y:y+h,x:x+w]
+        a=grade(load(n)[0],width(n)); H,W=a.shape[:2]; half=n.endswith('h')
+        if src is None:
+            src=a.copy()
+            if fresh(n,n): redo=True; cweb(DST+n+'.webp',a,q0); note(n,S[n]); meta[n]['s']=[W,H]
+            continue
+        if redo or fresh(n,n) or 'b' not in meta[n]:
+            d=uniform_filter(np.abs(a-src).max(2)*255,9); ny,nx=-(-H//T),-(-W//T); m=np.pad(d,((0,ny*T-H),(0,nx*T-W))).reshape(ny,T,nx,T).max((1,3))>tol
+            if not m.any(): m[0,0]=True
+            s,parts=sheet(a,m,T); cweb(DST+n+'.webp',s,qh if half else q); note(n,S[n]); meta[n].update(b=parts,s=[s.shape[1],s.shape[0]]); redo=redo or not half
+        else: parts=meta[n]['b']
+        for _,_,x,y,w,h in ([] if half else parts): src[y:y+h,x:x+w]=a[y:y+h,x:x+w]
 _pl={}
 def plate(clean,r,a):
     """the matching part of the clean plate. The renderer may round a crop by one pixel, so find the exact place by comparing the background"""

@@ -40,9 +40,12 @@ def opening(t,name,fw=FWO,spp=12,th=4,blur=True):
 OPEN_FPS=30
 # 要渲的帧。44、45 和 68 以后布几乎不动，每三帧留一张，网页在中间平滑过渡；86 起已经完全静止，直接用 opened
 OPEN_LIST=[*range(1,44),46,*range(47,68),70,73,76,79,82,85]
+# 布动得快的时候（一张之间移动十个像素以上），两张之间再补一张，合起来一秒 60 张。名字带 h：open_012h 在 012 和 013 正中间
+HALF_LIST=[*range(6,39),*range(49,67)]
 def jobs():
     L=[('parcel_1236.png',lambda: parcel('parcel_1236.png',1236,32)),('parcel.png',lambda: parcel('parcel.png',FWS,44)),('opened.png',lambda: opening(OPEN_T,'opened.png',FWS,40,blur=False))]
     for i in OPEN_LIST: L.append((f'open_{i:03d}.png',(lambda i=i: opening(i/OPEN_FPS,f'open_{i:03d}.png'))))
+    for i in HALF_LIST: L.append((f'open_{i:03d}h.png',(lambda i=i: opening((i+.5)/OPEN_FPS,f'open_{i:03d}h.png'))))
     for i,k in enumerate(pull_list()): L.append((f'pull_{i:03d}.png',(lambda i=i,k=k: pull(i,k,f'pull_{i:03d}.png',fast=k>=len(F)))))
     return L
 if __name__=='__main__':

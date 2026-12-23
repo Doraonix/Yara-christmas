@@ -47,21 +47,27 @@ class Reel{
 Reel.k=0;
 /* 布打开的画面：第一张是整幅，往后每张只有变了的几块，按顺序贴进同一张大图。没动的布就是同一份像素，不会闪；手机要解的图也不到一半 */
 class Film{
-  constructor(names){ this.n=names; this.c=new Map(); this.b=new Set(); this.f=new Map(); this.reset(); }
-  reset(){ this.i=-1; this.u=[]; this.T=null; }   // i：贴到第几张了；u：两块轮流用的贴图里各是哪一张的小图、传到哪了
-  got(k){ const u=this.u[k%2]; return !!u&&u.k===k&&!!u.ok; }
+  /* 主干一秒 30 张（names）；布动得快的地方两张之间还有一张（half：第几张后面 → 图名），合起来一秒 60 张。中间那张不贴进大图，只在当时盖上去画一次，来不及就不用，改成前后两张过渡 */
+  constructor(names,half){ this.n=names; this.f=new Map(); this.L=[{p:'film',at:k=>names[k],s:M.openS},{p:'half',at:k=>half[k],s:M.halfS}]; for(const l of this.L){ l.c=new Map(); l.b=new Set(); } this.reset(); }
+  reset(){ this.i=-1; this.T=null; for(const l of this.L) l.u=[]; }   // i：主干贴到第几张了；u：两块轮流用的贴图里各是哪一张、传到哪了
+  got(k,h=0){ const u=this.L[h].u[k%2]; return !!u&&u.k===k&&!!u.ok; }
   /* 底图在不在；刚换过（第一次、重看、显卡重置）就从头贴起 */
-  base(){ const T=G.tex[this.n[0]]; if(!T){ this.reset(); need(this.n[0]); if(bad.get(this.n[0])>2) this.bad=1; return false; } if(T!==this.T){ this.T=T; this.i=0; this.u=[]; } return true; }
-  want(ahead){ const a=Math.max(this.i,0)+1, b=Math.min(this.n.length-1,a+ahead); for(const k of [...this.c.keys()]) if(k<a||k>b+2){ done(this.c.get(k)); this.c.delete(k); }
-    for(let k=a;k<=b&&this.b.size<4;k++) if(!this.c.has(k)&&!this.b.has(k)&&!this.got(k)&&!this.bad){ this.b.add(k); bitmap(this.n[k]).then(x=>{ this.dead?done(x):this.c.set(k,x); }).catch(()=>{ const t=(this.f.get(k)||0)+1; this.f.set(k,t); if(t>2) this.bad=1; }).finally(()=>this.b.delete(k)); } }
-  can(i){ i=Math.min(i,this.n.length-1); if(this.i<0) return false; for(let k=this.i+1;k<=i;k++) if(!this.got(k)&&!this.c.has(k)) return false; return true; }
-  calm(){ return this.bad||this.c.size>4||!this.b.size; }   // 手里攒够了，可以去忙别的
-  /* 把第 k 张的小图传给显卡，先不贴。px：这一次最多传多少像素。总是提前一张、分几次传完，每一帧的活儿差不多重，画面就不会顿；全到了返回 true */
-  part(k,px=1e9){ if(this.got(k)) return true; const b=this.c.get(k); if(this.i<0||!b) return false; let u=this.u[k%2]; if(!u||u.k!==k) u=this.u[k%2]={k,y:0}; u.y=G.fill(G.room('film'+k%2,M.openS[0],M.openS[1],{mip:cv.width<1000}),b,u.y,Math.ceil(px/b.width)); if(u.y<b.height) return false; u.ok=1; done(b); this.c.delete(k); return true; }
-  to(i){ while(this.i<i&&this.part(this.i+1)){ G.paste('film'+(this.i+1)%2,this.n[0],M.img[this.n[this.i+1]].b); this.i++; } const k=this.i+1; if(this.got(k)||this.part(k,2.4e6)) this.part(k+1,1.8e6); }
-  /* 画到第 i 张；f 是往下一张过渡了多少 */
-  draw(a,f){ const N=this.n[0]; if(!G.draw(N,{a})) return; const k=this.i+1, nm='film'+k%2; if(f>.01&&this.got(k)&&G.tex[nm]){ const r=M.img[N].r, p=(r[2]-r[0])/this.T.w, F=G.tex[nm]; for(const [sx,sy,x,y,w,h] of M.img[this.n[k]].b){ const X=r[0]+(x-sx)*p, Y=r[3]-(y-sy)*p; F.rect=[X,Y-F.h*p,X+F.w*p,Y]; G.draw(nm,{a:a*f,clip:[r[0]+x*p,r[3]-(y+h)*p,r[0]+(x+w)*p,r[3]-y*p]}); } } }
-  end(){ this.dead=1; for(const b of this.c.values()) done(b); this.c.clear(); drop('film0','film1',this.n[0]); }
+  base(){ const T=G.tex[this.n[0]]; if(!T){ this.reset(); need(this.n[0]); if(bad.get(this.n[0])>2) this.bad=1; return false; } if(T!==this.T){ this.reset(); this.T=T; this.i=0; } return true; }
+  /* 提前解图：按要用的先后排，主干优先 */
+  want(ahead){ const i=Math.max(this.i,0), J=[]; for(const h of [0,1]){ const l=this.L[h], a=h?i:i+1, b=h?(this.lite?-1:i+4):Math.min(this.n.length-1,i+ahead); for(const k of [...l.c.keys()]) if(k<a||k>b+2){ done(l.c.get(k)); l.c.delete(k); }
+      if(!this.bad) for(let k=a;k<=b;k++) if(l.at(k)&&!l.c.has(k)&&!l.b.has(k)&&!this.got(k,h)) J.push([k+h*2,k,h]); }
+    J.sort((x,y)=>x[0]-y[0]); for(const [,k,h] of J){ const l=this.L[h]; if(l.b.size>=(h?2:4)) continue; l.b.add(k); bitmap(l.at(k)).then(x=>{ this.dead||(h&&k<this.i)?done(x):l.c.set(k,x); }).catch(()=>{ if(h){ this.lite=1; return; } const t=(this.f.get(k)||0)+1; this.f.set(k,t); if(t>2) this.bad=1; }).finally(()=>l.b.delete(k)); } }
+  can(i){ i=Math.min(i,this.n.length-1); if(this.i<0) return false; for(let k=this.i+1;k<=i;k++) if(!this.got(k)&&!this.L[0].c.has(k)) return false; return true; }
+  calm(){ return this.bad||this.L[0].c.size>4||!(this.L[0].b.size+this.L[1].b.size); }   // 手里攒够了，可以去忙别的
+  /* 把第 k 张的小图传给显卡，先不贴。px：这一次最多传多少像素；返回还剩多少。总是提前传、分几次传完，每一帧的活儿差不多重，画面就不会顿 */
+  part(k,px=1e9,h=0){ const l=this.L[h], b=l.c.get(k); if(this.i<0||!b||px<=0||this.got(k,h)) return px; let u=l.u[k%2]; if(!u||u.k!==k) u=l.u[k%2]={k,y:0}; const y=u.y; u.y=G.fill(G.room(l.p+k%2,l.s[0],l.s[1],{mip:cv.width<1000}),b,y,Math.ceil(px/b.width)); if(u.y>=b.height){ u.ok=1; done(b); l.c.delete(k); } return px-(u.y-y)*b.width; }
+  to(i,f=0){ while(this.i<i){ this.part(this.i+1); if(!this.got(this.i+1)) break; G.paste('film'+(this.i+1)%2,this.n[0],M.img[this.n[this.i+1]].b); this.i++; }
+    const k=this.i; let px=2.9e6; if(!this.lite&&f<.45) px-=1e9-this.part(k,1e9,1); px=this.part(k+1,Math.max(px,1.1e6)); if(!this.lite) px=this.part(k+1,px,1); this.part(k+2,px); }
+  /* 把第 k 张变了的几块盖在大图上 */
+  over(k,h,a){ const l=this.L[h], nm=l.p+k%2, F=G.tex[nm]; if(!F||a<=.01) return; const r=M.img[this.n[0]].r, p=(r[2]-r[0])/this.T.w; for(const [sx,sy,x,y,w,q] of M.img[l.at(k)].b){ const X=r[0]+(x-sx)*p, Y=r[3]-(y-sy)*p; F.rect=[X,Y-F.h*p,X+F.w*p,Y]; G.draw(nm,{a,clip:[r[0]+x*p,r[3]-(y+q)*p,r[0]+(x+w)*p,r[3]-y*p]}); } }
+  /* 画到第 i 张；f 是往下一张走了多少。有中间那张：前半段过渡到它，后半段再过渡到下一张 */
+  draw(a,f){ if(!G.draw(this.n[0],{a})) return; const i=this.i, n=this.got(i+1); if(f<=.01) return; if(this.got(i,1)){ this.over(i,1,a*Math.min(1,f*2)); if(n) this.over(i+1,0,a*(f*2-1)); } else if(n) this.over(i+1,0,a*f); }
+  end(){ this.dead=1; for(const l of this.L){ for(const b of l.c.values()) done(b); l.c.clear(); } drop('film0','film1','half0','half1',this.n[0]); }
 }
 
 /* ───────── 画面大小 ───────── */
@@ -138,15 +144,17 @@ const Bow={ // 包裹：手指拖多远，线就抽出来多少；松手或点�
   up(){ if(S.mode==='drag') this.go(); },
   draw(){ G.cam=wideCam('bow'); G.begin(); G.draw('parcel'); const i=Math.floor(S.i), f=S.mode==='run'?0:S.i-i; let a=S.reel.tex(i); if(!a){ const n=S.reel.near(i); a=n==null?null:S.reel.tex(n); } if(!a) return; const b=f>.002?S.reel.tex(Math.min(i+1,M.pull.length-1),i):null; S.reel.draw(a,b||a,b?f:0); S.last=a; }
 };
-const OT=M.open.map(n=>+n.slice(-3)-1);              // 每张图是第几帧（一秒 30 帧）。布几乎不动时隔三帧才有一张
+const OT=M.open.map(n=>+n.slice(-3)-1);              // 主干每张图是第几帧（一秒 30 帧）。布几乎不动时隔三帧才有一张
 const Open={ // 布打开
   at(t){ let i=0; while(i<OT.length-1&&OT[i+1]<=t) i++; return i; },
-  warm(){ if(!this.r||this.r.dead) this.r=new Film(M.open); this.r.base(); this.r.want(6); },
+  warm(){ if(!this.r||this.r.dead) this.r=new Film(M.open,M.half); this.r.base(); this.r.want(6); },
   ready(){ this.warm(); return this.r.bad||this.r.can(3); },
-  enter(prev){ const old=prev&&prev.reel, last=prev&&prev.last; S={t:0,reel:this.r,old,last,k:0}; Sound.fx('cloth'); },
-  update(dt){ const s=S, m=OT.length-1, r=s.reel; if(!r.base()) s.t=0; const n=Math.min(s.t+dt*30,OT[m]), i=this.at(n); if(r.can(i===m||OT[i+1]-OT[i]<2?i:i+1)) s.t=n; else if(r.bad) s.t=OT[m];   // 有一张坏了就直接过渡到布完全打开
-    if(!r.bad) r.to(this.at(s.t)); r.want(7); if(s.t>4&&s.old){ s.old.end(); s.old=null; drop('parcel'); } if(r.calm()) later(['opened',...Push.list]); if(s.t>=OT[m]){ s.r=(s.r||0)+dt; if(s.r>.2&&need('opened')) go(Push); } },
-  draw(){ G.cam=wideCam('bow'); G.begin(); const s=S, i=this.at(s.t), gap=(OT[i+1]||0)-OT[i], f=gap>0?(s.t-OT[i])/gap:0; if(s.old&&s.t<3){ G.draw('parcel'); s.old.draw(s.last,s.last,0); }   // 片子一秒 30 张，屏幕刷新更快：两张之间按时间过渡，不会一顿一顿
+  enter(prev){ const old=prev&&prev.reel, last=prev&&prev.last; S={t:0,reel:this.r,old,last,k:0,e:.0167}; Sound.fx('cloth'); },
+  update(dt){ const s=S, m=OT.length-1, r=s.reel; if(!r.base()) s.t=0; let st=dt*30; const q=Math.round(st*4)/4; if(q>0&&Math.abs(q-st)<.04) st=q;   // 屏幕一秒刷 60、120 次时每次正好走半张、四分之一张，差的那一点点不攒着
+    s.e+=(dt-s.e)*.15; if(s.e>.0225) r.lite=1;                                    // 手机画得慢，就不用中间那些张了
+    const n=Math.min(s.t+st,OT[m]), i=this.at(n); if(r.can(i===m||OT[i+1]-OT[i]<2?i:i+1)) s.t=n; else if(r.bad) s.t=OT[m]; else r.lite=1;   // 有一张坏了就直接过渡到布完全打开
+    const j=this.at(s.t); if(!r.bad) r.to(j,s.t-OT[j]); r.want(7); if(s.t>4&&s.old){ s.old.end(); s.old=null; drop('parcel'); } if(r.calm()) later(['opened',...Push.list]); if(s.t>=OT[m]){ s.r=(s.r||0)+dt; if(s.r>.2&&need('opened')) go(Push); } },
+  draw(){ G.cam=wideCam('bow'); G.begin(); const s=S, i=this.at(s.t), gap=(OT[i+1]||0)-OT[i], f=gap>0?(s.t-OT[i])/gap:0; if(s.old&&s.t<3){ G.draw('parcel'); s.old.draw(s.last,s.last,0); } 
     s.end=M.open[0]; s.reel.draw(s.old&&s.t<3?clamp((s.t+1)/3,0,1):1,s.reel.i===i?f:0); }
 };
 const Push={ // 推近到织针
@@ -292,7 +300,7 @@ async function start(){
   try{ G=new GL(cv); }catch(e){ size(); return Plain.start({M,bytes,say,hush,words,flip,days:async()=>{ while(!fontsIn) await sleep(30); return stops.map(j=>[j,DAYS.get(j)]); },cam:wideCam,date:j=>{ showDate(j); words.date.classList.toggle('on',j>0); }}); }
   G.rects={}; for(const n in M.img) G.rects[n]=M.img[n].r;
   cv.addEventListener('webglcontextlost',e=>{ e.preventDefault(); lost=true; }); cv.addEventListener('webglcontextrestored',()=>{ G.tex={}; G.init(); lost=false; wake(); for(const r of [S.reel,S.old,Open.r]) if(r) r.reset(); need(...({Bow:['parcel'],Open:['opened'],Push:['opened'],Knit:[],Reveal:['base_day','tree','night'],Night:['night','base_day','tree']}[Object.keys(ALL).find(k=>ALL[k]===scene)]||[])); if(scene===Reveal) for(let i=0;i<FULLN;i++) need('full_'+i); });
-  size(); bind(); requestAnimationFrame(frame); if(location.hash.includes('skip')){ go(Knit); $('dark').style.opacity=0; } else await first(); Sound.prepare(bytes,M.snd); pack('pull').then(()=>pack('open')).then(()=>pack('knit')).then(()=>pack('end'));
+  size(); bind(); requestAnimationFrame(frame); if(location.hash.includes('skip')){ go(Knit); $('dark').style.opacity=0; } else await first(); Sound.prepare(bytes,M.snd); pack('pull').then(()=>pack('open')).then(()=>pack('half')).then(()=>pack('knit')).then(()=>pack('end'));
 }
 start();
 })();
