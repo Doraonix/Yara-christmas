@@ -1,6 +1,6 @@
 // 惊喜和结尾有没有变：两个版本从第 40 行起逐帧对比。node test_ending.js 旧页面.html 新页面.html 输出目录 [每隔几帧截一张]
 const {chromium}=require('playwright'), fs=require('fs'), path=require('path'), {createHash}=require('crypto'); const [,,A,B,out,every]=process.argv; fs.mkdirSync(out,{recursive:true}); const N=+every||12;
-const src=fs.readFileSync(__dirname+'/film.js','utf8'), clock=new Function('return '+src.slice(src.indexOf('const clock=')+12,src.indexOf('const actor=')).trim().replace(/;$/,''))();
+const clock=require('./clock.js');
 const run=async(file,tag)=>{ const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}); const p=await b.newPage({viewport:{width:412,height:892},deviceScaleFactor:+(process.env.DPR||1)}); await p.addInitScript(clock,{FPS:30}); await p.goto('file://'+path.resolve(file)+'#debug-skip'); await p.waitForFunction(()=>self.YARA&&YARA.scene==='Knit'&&(YARA.ready==null||YARA.ready),null,{timeout:60000}); await p.waitForTimeout(2500);
  await p.evaluate(()=>{ FILM.freeze(); if(YARA.skipText) YARA.skipText(); const s=YARA.S; s.gate=null; s.t=s.pos=39.6; s.last=1; });
  const L=[]; let k=0, first=-1; for(;k<1500;k++){ const s=await p.evaluate(async()=>{ const s=await FILM.step(); return [s,+(YARA.S.t||0).toFixed(3)]; }); if(first<0&&s[0]==='Reveal') first=k; if(first>=0&&(k-first)%N===0){ const f=`${out}/${tag}_${String(k-first).padStart(4,'0')}.png`; const buf=await p.screenshot({path:f}); L.push([k-first,...s,createHash('md5').update(buf).digest('hex')]); } if(s[0]==='Night'&&s[1]>17) break; }
