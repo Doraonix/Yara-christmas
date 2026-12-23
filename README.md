@@ -78,6 +78,8 @@ node test_wrap.js ../../dist/Yara.html 原文.json          # 整段不分行写
 node test_ending.js 旧版.html ../../dist/Yara.html out   # 惊喜和结尾与旧版逐帧对比
 node test_rare.js ../../dist/Yara.html out               # 不支持 WebGL2、显卡中断（织毛线时、看字时、布打开时）、个别图片解码失败、旧系统缺新表情
 node test_sound.js ../../dist/Yara.html out              # 录下整个过程的声音，量每一段的响度
+node test_pull.js ../../dist/Yara.html out && python pull_level.py out   # 只录开头拉线的声音：慢拉、快拉、来回拉、点一下、静音，量响度、频谱、起音，和音乐比
+node test_same_sound.js 旧版.html ../../dist/Yara.html   # 改了一个音效以后，确认别的声音没有跟着变
 node test_speed.js ../../dist/Yara.html 4                # 处理器放慢到四分之一时的每帧耗时
 node test_open.js ../../dist/Yara.html                   # 布打开这一段每次刷新画的是哪一张：60、120、30 赫兹，和中间那些张用不上的时候
 node test_pace.js ../../dist/Yara.html                   # 手机跟不上时，快速滑动中会少画一些像素、停下来恢复：该开时开，没用时关，停下来的画面一模一样
