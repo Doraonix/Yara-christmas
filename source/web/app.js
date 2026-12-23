@@ -130,7 +130,7 @@ const Bow={ // 包裹：手指拖多远，线就抽出来多少；松手或点�
     else if(s.mode==='drag'){ let w=Math.max(clamp(P.moved/perUnit()*.92,0,14),s.keep||0); s.still=Math.abs(w-(s.want||0))<.004?(s.still||0)+dt:0; s.want=w; if(s.still>.1) w=M.pullD[Math.round(this.idx(w))];   /* 手停住时落在整帧上，不留重影 */
       s.D+=(w-s.D)*(1-Math.exp(-dt/.07)); if(s.D>12.6) this.go(); }
     else if(s.mode==='auto'){ s.v+=(Math.min(5+s.t2*7,13)-s.v)*(1-Math.exp(-dt/.18)); s.t2+=dt; const n=Math.min(s.D+s.v*dt,M.pullD[M.pullN-1]); if(s.reel.has(Math.min(M.pullN-1,Math.ceil(this.idx(n))))) s.D=n; if(s.D>=M.pullD[M.pullN-1]-1e-3){ s.mode='run'; s.k=s.n=M.pullN-1; Sound.fx('pop'); } }
-    else if(s.mode==='run'){ const E=M.pull.length-1, n=Math.min(E,s.k+dt*60); let j=Math.floor(n); while(j>s.n&&!s.reel.has(j)) j--; if(j>s.n) s.n=j; if(n-s.n<5) s.k=n;   // 线甩出去：一秒 60 张。手机来不及解的那张就跳过，时间照走；落后太多才等一下
+    else if(s.mode==='run'){ const E=M.pull.length-1, n=Math.min(E,s.k+dt*60); let j=Math.floor(n+.02); while(j>s.n&&!s.reel.has(j)) j--; if(j>s.n) s.n=j; if(n-s.n<5) s.k=n;   // 线甩出去：一秒 60 张。手机来不及解的那张就跳过，时间照走；落后太多才等一下
       if(s.n>=E){ s.rest=(s.rest||0)+dt; if(s.rest>.22&&Open.ready()) go(Open); } }
     s.i=s.mode==='run'?s.n:this.idx(s.D); s.reel.want(Math.floor(s.mode==='run'?s.k:s.i),s.mode==='idle'?5:s.mode==='run'||s.D>13?14:9,s.mode==='drag'?4:1); if(s.mode!=='idle') Open.warm(); Sound.pull(s.mode==='idle'?0:Math.min(1,Math.abs(s.D-(s.pD||0))/dt/14+(s.mode==='run'&&s.k<M.pull.length-16?.8:0))); s.pD=s.D; },
   go(){ if(S.mode==='auto'||S.mode==='run') return; S.mode='auto'; S.t2=0; S.v=S.D>2?5:2; hush('opening'); },
@@ -178,7 +178,7 @@ const Knit={
     const row=Math.floor(s.t+1e-4); if(row!==s.row){ if(row>s.row) Sound.row(row,s.sp); s.row=row; } Sound.knit(Math.min(1,Math.abs(s.sp)/6),s.t);
     // 有话的那一行：停稳了字就弹出来。离开时等字淡完日期才换，免得“第一次约会”落在别的日子上
     const at=this.near(s.t); s.stay=at&&at===s.at&&(seen.has(at)||s.t>=at-.015)?s.stay+dt:0; s.at=at;
-    if(s.card){ s.card.t+=dt; if(s.card.j!==at) this.hide(); } else if(s.stay>(seen.has(at)?.4:.15)&&fontsIn) this.show(at,0,0);
+    if(s.card){ s.card.t+=real; if(s.card.j!==at) this.hide(); } else if(s.stay>(seen.has(at)?.4:.15)&&fontsIn) this.show(at,0,0);
     s.lit=clamp(s.lit+(s.card?dt/.9:-dt/.46),0,1); showDate(!s.card&&s.lit>.06?s.from:s.t<=.02?0:clamp(Math.ceil(s.t-.45),1,40)); words.date.classList.toggle('on',s.t>.02);
     s.lay+=((s.card&&at%2?1:0)-s.lay)*(1-Math.exp(-dt/(s.card?.32:.2))); if(s.lay<.001) s.lay=0;
     // 还没动手，或者停太久：线往下轻轻一坠
@@ -272,7 +272,8 @@ const Pace={ v:1, n:0, slow:0, sum:0, from:0, off:false,
   fast(){ return scene===Knit?Math.abs(S.sp||0)>.35:scene===Reveal?S.t>.8&&S.t<3.7:scene===Push?S.t>.4&&S.t<2.3:false; },
   tick(dt){ const f=!this.off&&!G.noLow&&this.fast(); G.res=f?this.v:1; if(!f){ this.n=this.slow=this.sum=0; return; } this.n++; this.sum+=Math.min(dt,.1); if(dt>.024) this.slow++; if(this.n<40) return; const a=this.sum/this.n, bad=this.slow>13; this.n=this.slow=this.sum=0;
     if(bad&&this.v>.65){ if(this.v===1) this.from=a; this.v=this.v>.9?.8:.64; } else if(bad&&a>this.from*.88){ this.v=1; this.off=true; } } };
-function frame(ms){ requestAnimationFrame(frame); const raw=(ms-last)/1000, dt=clamp(raw,.001,.05); last=ms; if(!scene||lost) return; clock+=dt; if(scene===Night&&S.still) return; const t=DBG&&performance.now(); pump(); scene.update(dt); Pace.tick(raw); scene.draw(); G.end(); if(DBG) DBG(dt,performance.now()-t); }
+let real=0;                                          // 这一帧真正过了多久：字出来多久才能翻页按它算，手机再卡，看完点一下也不会不理人
+function frame(ms){ requestAnimationFrame(frame); const raw=(ms-last)/1000, dt=clamp(raw,.001,.05); real=clamp(raw,.001,1); last=ms; if(!scene||lost) return; clock+=dt; if(scene===Night&&S.still) return; const t=DBG&&performance.now(); pump(); scene.update(dt); Pace.tick(raw); scene.draw(); G.end(); if(DBG) DBG(dt,performance.now()-t); }
 let DBG=null;
 
 let allFont=Promise.resolve();

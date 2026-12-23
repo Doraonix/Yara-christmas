@@ -10,9 +10,23 @@ void main(){ vec2 p=mix(uR.xy,uR.zw,a); vP=p; vec2 q=p;
 const LIGHT=`
 uniform vec4 uL; uniform vec4 uL2; in vec2 vS;
 float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-float lum(){ float v=1.-uL.x*smoothstep(uL.y,-.05,vS.y); v*=1.-uL.z*smoothstep(uL.w,1.05,vS.y); vec2 d=(vS-uL2.xy)*vec2(1.,1.25); return v*mix(1.,mix(.0,1.,exp(-dot(d,d)*uL2.w)),uL2.z); }
+float lum(){ float v=1.-uL.x*smoothstep(uL.y,-.05,vS.y); if(uL.z>0.) v*=1.-uL.z*smoothstep(uL.w,1.05,vS.y); if(uL2.z>0.){ vec2 d=(vS-uL2.xy)*vec2(1.,1.25); v*=mix(1.,exp(-dot(d,d)*uL2.w),uL2.z); } return v; }
 vec3 lit(vec3 c){ return c*lum(); }
 float dith(){ return (fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.; }`;
+/* 大面积的布、织片、全景：用不到遮罩和分界线，单独用一个精简的画法，手机画一帧更省 */
+const VS_PLAIN=HEAD+`
+layout(location=0) in vec2 a; uniform vec4 uCam; uniform vec4 uR,uUV; out vec2 vP; out vec2 vS; out vec2 vT;
+void main(){ vec2 p=mix(uR.xy,uR.zw,a); vP=p; vT=(p-uUV.xy)/(uUV.zw-uUV.xy); vT.y=1.-vT.y; vec2 c=(p-uCam.xy)*uCam.zw; vS=c*.5+.5; gl_Position=vec4(c,0.,1.); }`;
+const FS_PLAIN=HEAD+LIGHT+`
+in vec2 vP; in vec2 vT; out vec4 o; uniform sampler2D uT; uniform vec4 uR,uF,uC; uniform float uB,uOp;
+void main(){
+  float a=uC.a;
+  if(uF.x>0.) a*=smoothstep(uR.x,uR.x+uF.x,vP.x);
+  if(uF.y>0.) a*=1.-smoothstep(uR.z-uF.y,uR.z,vP.x);
+  if(uF.z>0.) a*=smoothstep(uR.y,uR.y+uF.z,vP.y);
+  if(uF.w>0.) a*=1.-smoothstep(uR.w-uF.w,uR.w,vP.y);
+  vec4 c=texture(uT,vT,uB); o=vec4(lit(c.rgb*uC.rgb)+dith()*uOp,c.a)*a;
+}`;
 const FS_TEX=HEAD+LIGHT+`
 in vec2 vP; in vec2 vQ; out vec4 o; uniform sampler2D uT,uK; uniform vec4 uKR,uKM; uniform vec4 uR,uUV,uF,uM; uniform vec4 uC; uniform vec4 uW,uN,uG,uS; uniform float uB,uOp;
 /* 线圈落在针上的影子：离线圈中心多远处结束，越靠针的下沿越远（数值量自织片的渲染图） */
@@ -59,11 +73,13 @@ class GL{
   }
   init(){ const g=this.g;
     this.max=g.getParameter(g.MAX_TEXTURE_SIZE); this.fb=null; this.n++;   // n：贴图每变一次加一，画面没变就不用重画
-    this.pt=this.prog(VS,FS_TEX); this.pr=this.prog(VS_RIB,FS_RIB); this.pp=this.prog(VS_TILE,FS_TILE);
+    this.pt=this.prog(VS,FS_TEX); this.pl=this.prog(VS_PLAIN,FS_PLAIN); this.pr=this.prog(VS_RIB,FS_RIB); this.pp=this.prog(VS_TILE,FS_TILE);
     this.q=g.createVertexArray(); g.bindVertexArray(this.q); const b=g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER,b); g.bufferData(g.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
     this.rv=g.createVertexArray(); g.bindVertexArray(this.rv); this.rb=g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER,this.rb); g.bufferData(g.ARRAY_BUFFER,4*4*2*400,g.DYNAMIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0,4,g.FLOAT,false,0,0);
     this.tv=g.createVertexArray(); g.bindVertexArray(this.tv); this.tb=g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER,this.tb); this.tn=0; for(const k of [0,1]){ g.enableVertexAttribArray(k); g.vertexAttribPointer(k,4,g.FLOAT,false,32,k*16); }
-    this.soft(); g.enable(g.BLEND); g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA); g.disable(g.DEPTH_TEST); g.pixelStorei(g.UNPACK_ALIGNMENT,1); }
+    this.soft(); g.enable(g.BLEND); g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA); g.disable(g.DEPTH_TEST); g.pixelStorei(g.UNPACK_ALIGNMENT,1); this.warm(); }
+  /* 把后面才用到的画法先各画一小块：有的手机第一次遇到一种混合方式要现编译，留到织毛线时就会顿一下。画完马上会被第一屏盖住 */
+  warm(){ this.cam={x:0,y:0,w:40}; this.light=[0,0,0,1,0,0,0,1]; this.begin(); this.tex.__w={...this.shadowTex,rect:[0,0,1,1]}; this.draw('__w',{a:.5}); this.draw('__w',{a:.5,m:[.5,1,.07,0]}); this.draw('__w',{mul:[.5,.5,.5],a:.5}); this.ribbon('__w',[[0,0],[.5,0],[1,0]],{wa:.3,wb:.3,c:.5,flat:1}); delete this.tex.__w; }
   prog(v,f){ const g=this.g,p=g.createProgram(); for(const [t,s] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){ const h=g.createShader(t); g.shaderSource(h,s); g.compileShader(h); if(!g.getShaderParameter(h,g.COMPILE_STATUS)&&!g.isContextLost()) throw new Error(g.getShaderInfoLog(h)); g.attachShader(p,h); }
     g.linkProgram(p); if(!g.getProgramParameter(p,g.LINK_STATUS)&&!g.isContextLost()) throw new Error(g.getProgramInfoLog(p)); const u={}; const n=g.getProgramParameter(p,g.ACTIVE_UNIFORMS)||0; for(let i=0;i<n;i++){ const a=g.getActiveUniform(p,i); u[a.name]=g.getUniformLocation(p,a.name); } return {p,u}; }
   /* 软影子的横截面 */
@@ -71,26 +87,26 @@ class GL{
   /* 线的影子：lift 是线离底下多高，灯在左上方，所以影子总往右下偏；ea/eb 是两头淡出的长度 */
   shadow(pts,lift,o={}){ const q=pts.map((p,i)=>{ const h=typeof lift==='function'?lift(i/(pts.length-1),p):lift; return [p[0]+.95*h,p[1]-h]; }); let L=0; for(let i=1;i<q.length;i++) L+=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]); const w=o.w||.46; this.tex.__soft=this.shadowTex; this.ribbon('__soft',q,{wa:w,wb:w,c:.5,flat:1,a:o.a==null?.7:o.a,e:[0,o.ea||0,L,o.eb||0]}); delete this.tex.__soft; }
   /* rect = 这张图在画面坐标里的位置 [x0,y0,x1,y1] */
-  upload(name,img,rect,{mip=false,alpha=false}={}){ const g=this.g; let t=this.tex[name]; if(!t) t=this.tex[name]={t:g.createTexture()}; t.rect=rect; t.w=img.width; t.h=img.height; t.mip=mip; this.n++;
+  upload(name,img,rect,{mip=false,alpha=false}={}){ const g=this.g; let t=this.tex[name]; if(!t) t=this.tex[name]={t:g.createTexture()}; t.rect=rect; t.w=img.width; t.h=img.height; t.mip=mip; t.mf=0; this.n++;
     g.bindTexture(g.TEXTURE_2D,t.t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,!(self.ImageBitmap&&img instanceof ImageBitmap)&&alpha); const t0=this.prof&&performance.now(); g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,g.RGBA,g.UNSIGNED_BYTE,img); if(this.prof) this.prof.push([name,img.width*img.height/1e6,performance.now()-t0]);
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);
     if(mip){ g.generateMipmap(g.TEXTURE_2D); g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR); } else g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR); return t; }
   /* 大小固定、反复使用的贴图：连续画面一张接一张地填进去，不用每张都重新分配显存（那会顿一下） */
-  room(name,w,h,{mip=false}={}){ let t=this.tex[name]; if(t&&t.fix===w+'x'+h+mip) return t; if(t) this.free(name); const g=this.g; t=this.tex[name]={t:g.createTexture(),rect:[0,0,1,1],w,h,mip,fix:w+'x'+h+mip}; g.bindTexture(g.TEXTURE_2D,t.t); g.texStorage2D(g.TEXTURE_2D,mip?Math.floor(Math.log2(Math.max(w,h)))+1:1,g.RGBA8,w,h);
+  room(name,w,h,{mip=false}={}){ let t=this.tex[name]; if(t&&t.fix===w+'x'+h+mip) return t; if(t) this.free(name); const g=this.g; t=this.tex[name]={t:g.createTexture(),rect:[0,0,1,1],w,h,mip,st:1,fix:w+'x'+h+mip}; g.bindTexture(g.TEXTURE_2D,t.t); g.texStorage2D(g.TEXTURE_2D,mip?Math.floor(Math.log2(Math.max(w,h)))+1:1,g.RGBA8,w,h);
     for(const k of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D,k,g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR); g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,mip?g.LINEAR_MIPMAP_LINEAR:g.LINEAR); this.n++; return t; }
   /* 从第 y 行起填 n 行，返回填到哪了 */
   fill(t,img,y=0,n=1e9,alpha=false){ const g=this.g,w=img.width,h=img.height; n=Math.min(n,h-y); const t0=this.prof&&performance.now(); g.bindTexture(g.TEXTURE_2D,t.t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,!(self.ImageBitmap&&img instanceof ImageBitmap)&&alpha);
     if(y===0&&n===h||this.sOK===false){ g.texSubImage2D(g.TEXTURE_2D,0,0,0,g.RGBA,g.UNSIGNED_BYTE,img); n=h-y; }
     else { const first=this.sOK===undefined; if(first) g.getError(); g.pixelStorei(g.UNPACK_SKIP_ROWS,y); g.texSubImage2D(g.TEXTURE_2D,0,0,y,w,n,g.RGBA,g.UNSIGNED_BYTE,img); g.pixelStorei(g.UNPACK_SKIP_ROWS,0); if(first&&!(this.sOK=g.getError()===g.NO_ERROR)) return this.fill(t,img,0,1e9,alpha); }   // 有的浏览器不支持只传一条，就整张传
-    if(this.prof) this.prof.push(['fill',w*n/1e6,performance.now()-t0]); if(t.mip&&y+n>=h) g.generateMipmap(g.TEXTURE_2D); this.n++; return y+n; }
+    if(this.prof) this.prof.push(['fill',w*n/1e6,performance.now()-t0]); if(t.mip&&y+n>=h) this.small(t); this.n++; return y+n; }
   /* 分片上传：先开好整张贴图，再一条一条填 */
   slices(img,{mip=false}={}){ const g=this.g,w=img.width,h=img.height,t=g.createTexture(); g.bindTexture(g.TEXTURE_2D,t); g.texStorage2D(g.TEXTURE_2D,mip?Math.floor(Math.log2(Math.max(w,h)))+1:1,g.RGBA8,w,h); for(const k of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D,k,g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR); g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,mip?g.LINEAR_MIPMAP_LINEAR:g.LINEAR);
     return {t, part:(y,n)=>{ n=Math.min(n,h-y); const t0=this.prof&&performance.now(); g.bindTexture(g.TEXTURE_2D,t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false); const first=this.sOK===undefined; if(first) g.getError(); if(this.sOK!==false){ g.pixelStorei(g.UNPACK_SKIP_ROWS,y); g.texSubImage2D(g.TEXTURE_2D,0,0,y,w,n,g.RGBA,g.UNSIGNED_BYTE,img); g.pixelStorei(g.UNPACK_SKIP_ROWS,0); if(first) this.sOK=g.getError()===g.NO_ERROR; }
         if(this.sOK===false){ g.texSubImage2D(g.TEXTURE_2D,0,0,0,g.RGBA,g.UNSIGNED_BYTE,img); return h; }   // 有的浏览器不支持只传一条，就整张传
         if(this.prof) this.prof.push(['slice',w*n/1e6,performance.now()-t0]); return y+n; },
-      finish:(name,rect)=>{ if(mip){ g.bindTexture(g.TEXTURE_2D,t); g.generateMipmap(g.TEXTURE_2D); } if(this.tex[name]) g.deleteTexture(this.tex[name].t); this.tex[name]={t,rect,w,h,mip}; this.n++; }}; }
+      finish:(name,rect)=>{ if(mip){ g.bindTexture(g.TEXTURE_2D,t); g.generateMipmap(g.TEXTURE_2D); } if(this.tex[name]) g.deleteTexture(this.tex[name].t); this.tex[name]={t,rect,w,h,mip,st:1}; this.n++; }}; }
   /* 把一张小图里的几块原样拷到大图上：[小图里的 x,y, 大图里的 x,y, 宽,高]，单位是像素 */
-  paste(from,to,parts){ const g=this.g,A=this.tex[from],B=this.tex[to]; if(!A||!B) return; if(!this.fb) this.fb=g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER,this.fb); g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,A.t,0); g.bindTexture(g.TEXTURE_2D,B.t); for(const [sx,sy,x,y,w,h] of parts) g.copyTexSubImage2D(g.TEXTURE_2D,0,x,y,sx,sy,w,h); if(B.mip) g.generateMipmap(g.TEXTURE_2D); g.bindFramebuffer(g.FRAMEBUFFER,null); }
+  paste(from,to,parts){ const g=this.g,A=this.tex[from],B=this.tex[to]; if(!A||!B) return; if(!this.fb) this.fb=g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER,this.fb); g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,A.t,0); g.bindTexture(g.TEXTURE_2D,B.t); for(const [sx,sy,x,y,w,h] of parts) g.copyTexSubImage2D(g.TEXTURE_2D,0,x,y,sx,sy,w,h); if(B.mip) this.small(B); g.bindFramebuffer(g.FRAMEBUFFER,null); }
   free(name){ const t=this.tex[name]; if(t){ this.g.deleteTexture(t.t); delete this.tex[name]; this.n++; } }
   /* res 小于 1 时先画到小一号的画面上，end() 再放大到屏幕：只在手机跟不上、画面又正在快速移动时用（见 app.js 的 Pace） */
   begin(){ const g=this.g, q=this.res||1; let w=this.cv.width,h=this.cv.height; if(q<1){ w=Math.round(w*q); h=Math.round(h*q); let L=this.low; if(!L||L.w!==w||L.h!==h){ if(L){ g.deleteTexture(L.t); g.deleteFramebuffer(L.f); } L=this.low={w,h,t:g.createTexture(),f:g.createFramebuffer()}; g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D,L.t); g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,w,h); g.bindFramebuffer(g.FRAMEBUFFER,L.f); g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,L.t,0); if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE){ g.bindFramebuffer(g.FRAMEBUFFER,null); this.res=1; this.noLow=1; return this.begin(); } }
@@ -99,15 +115,20 @@ class GL{
   end(){ if(!this.lo) return; this.lo=0; const g=this.g,L=this.low; g.bindFramebuffer(g.READ_FRAMEBUFFER,L.f); g.bindFramebuffer(g.DRAW_FRAMEBUFFER,null); g.blitFramebuffer(0,0,L.w,L.h,0,0,this.cv.width,this.cv.height,g.COLOR_BUFFER_BIT,g.LINEAR); g.bindFramebuffer(g.FRAMEBUFFER,null); }
   common(p){ const g=this.g,l=this.light; g.useProgram(p.p); g.uniform4fv(p.u.uCam,this.u); g.uniform4f(p.u.uL,l[0],l[1],l[2],l[3]); g.uniform4f(p.u.uL2,l[4],l[5],l[6],l[7]); }
   /* o.k={tex,cut,side}：这一行线圈的遮罩，线圈挡在前面的地方不画；side=1 表示线圈在 cut 左边。o.k={tex,only:1,y,band}：反过来，只画线圈（y 是针的高度，band=1 时针身那一段整块画） */
+  /* 重新生成各级小图；眼下用不到就先记着，等真的要缩小时再做 */
+  small(t){ if(t.st&&t.mf===this.g.LINEAR) t.old=1; else this.g.generateMipmap(this.g.TEXTURE_2D); }
+  /* 图缩得不多时直接采原图，缩得多了才用备好的小图：分界处两种采法结果一样，看不出切换，手机省一半采样 */
+  sharp(t,uv,o){ if(!t.mip||!t.w) return; const g=this.g, s=t.w/(uv[2]-uv[0])*this.cam.w/(this.lo?this.low.w:this.cv.width)*2**(o.bias==null?-.5:o.bias), f=s>1?g.LINEAR_MIPMAP_LINEAR:g.LINEAR; if(t.mf!==f){ t.mf=f; g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,f); if(t.st) g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAX_LEVEL,s>1?1000:0); if(s>1&&t.old){ t.old=0; g.generateMipmap(g.TEXTURE_2D); } } }
   /* o.mul=[r,g,b]：这张图当影子用，把底下的颜色乘上这个数 */
   /* o.shade=[线圈中心, 针的高度, 这个线圈的影子多深, 右边下一个线圈的影子多深] */
   /* 画一张图；o.clip 只画其中一块，o.f 四边羽化 [左,右,下,上]，o.m 按列切换 [x,方向,羽化,实心] ，o.at 平移，o.rot 旋转 [cx,cy,弧度] */
   draw(name,o={}){ const t=this.tex[name]; if(!t) return false; const g=this.g,p=this.pt; let uv=t.rect; if(o.at) uv=[uv[0]+o.at[0],uv[1]+o.at[1],uv[2]+o.at[0],uv[3]+o.at[1]];
     let r=o.clip?[Math.max(uv[0],o.clip[0]),Math.max(uv[1],o.clip[1]),Math.min(uv[2],o.clip[2]),Math.min(uv[3],o.clip[3])]:uv; if(r[0]>=r[2]||r[1]>=r[3]) return true;
     if(!o.rot&&(r[0]>=this.view[2]||r[2]<=this.view[0]||r[1]>=this.view[3]||r[3]<=this.view[1])) return true; const al=o.a==null?1:o.a; if(al<=0) return true;
+    if(!(o.k||o.m||o.n||o.g||o.shade||o.mul||o.rot)){ const q=this.pl, c=o.c||[1,1,1]; this.common(q); g.activeTexture(g.TEXTURE0); g.bindVertexArray(this.q); g.bindTexture(g.TEXTURE_2D,t.t); this.sharp(t,uv,o); g.uniform4fv(q.u.uR,r); g.uniform4fv(q.u.uUV,uv); g.uniform4fv(q.u.uF,o.f||[0,0,0,0]); g.uniform4f(q.u.uC,c[0],c[1],c[2],al); g.uniform1f(q.u.uB,o.bias==null?-.5:o.bias); g.uniform1f(q.u.uOp,o.sprite?0:1); g.drawArrays(g.TRIANGLE_STRIP,0,4); return true; }
     const k=o.k&&this.tex[o.k.tex]; g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D,k?k.t:this.shadowTex.t); g.activeTexture(g.TEXTURE0);
     this.common(p); g.uniform1i(p.u.uK,1); if(k){ g.uniform4fv(p.u.uKR,k.rect); if(o.k.only) g.uniform4f(p.u.uKM,o.k.y,o.k.band,0,2); else g.uniform4f(p.u.uKM,o.k.cut,o.k.side,0,1); } else g.uniform4f(p.u.uKM,0,0,1,0);
-    g.bindVertexArray(this.q); g.bindTexture(g.TEXTURE_2D,t.t); g.uniform4fv(p.u.uR,r); g.uniform4fv(p.u.uUV,uv); g.uniform4fv(p.u.uF,o.f||[0,0,0,0]); g.uniform4fv(p.u.uM,o.m||[0,0,0,0]); const c=o.mul||o.c||[1,1,1]; g.uniform4f(p.u.uC,c[0],c[1],c[2],al);
+    g.bindVertexArray(this.q); g.bindTexture(g.TEXTURE_2D,t.t); this.sharp(t,uv,o); g.uniform4fv(p.u.uR,r); g.uniform4fv(p.u.uUV,uv); g.uniform4fv(p.u.uF,o.f||[0,0,0,0]); g.uniform4fv(p.u.uM,o.m||[0,0,0,0]); const c=o.mul||o.c||[1,1,1]; g.uniform4f(p.u.uC,c[0],c[1],c[2],al);
     g.uniform4fv(p.u.uW,this.warp); g.uniform4fv(p.u.uN,o.n||[0,0,0,0]); g.uniform4fv(p.u.uG,o.g||[0,1,0,0]); g.uniform4fv(p.u.uS,o.shade||[0,0,0,0]); g.uniform1f(p.u.uB,o.bias==null?-.5:o.bias); g.uniform1f(p.u.uOp,o.mul?-1:o.sprite?0:1); if(o.mul) g.blendFunc(g.DST_COLOR,g.ZERO); const q=o.rot||[0,0,0]; g.uniform4f(p.u.uX,q[0],q[1],0,q[2]); g.drawArrays(g.TRIANGLE_STRIP,0,4); if(o.mul) g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA); return true; }
   /* 画两帧抽线画面，b 占 f。帧信息 A、B：g=用到哪些小块（整幅按 64 像素分格，一行行数），s=小图大小，r=整幅的位置 */
   tiles(a,b,A,B,f){ const ta=this.tex[a], tb=this.tex[b]||ta; if(!ta) return false; const g=this.g,p=this.pp,W=1236,H=2676,T=64,ap=2,c=T+2*ap,gw=Math.ceil(W/T),R=A.r,px=(R[2]-R[0])/W, m=new Map(); A.g.forEach((t,i)=>m.set(t,[i,-1])); if(f>0) B.g.forEach((t,i)=>{ const q=m.get(t); if(q) q[1]=i; else m.set(t,[-1,i]); });
