@@ -65,8 +65,8 @@ class Film{
     const k=this.i; let px=2.9e6; if(!this.lite&&f<.45) px-=1e9-this.part(k,1e9,1); px=this.part(k+1,Math.max(px,1.1e6)); if(!this.lite) px=this.part(k+1,px,1); this.part(k+2,px); }
   /* 把第 k 张变了的几块盖在大图上 */
   over(k,h,a){ const l=this.L[h], nm=l.p+k%2, F=G.tex[nm]; if(!F||a<=.01) return; const r=M.img[this.n[0]].r, p=(r[2]-r[0])/this.T.w; for(const [sx,sy,x,y,w,q] of M.img[l.at(k)].b){ const X=r[0]+(x-sx)*p, Y=r[3]-(y-sy)*p; F.rect=[X,Y-F.h*p,X+F.w*p,Y]; G.draw(nm,{a,clip:[r[0]+x*p,r[3]-(y+q)*p,r[0]+(x+w)*p,r[3]-y*p]}); } }
-  /* 画到第 i 张；f 是往下一张走了多少。有中间那张：前半段过渡到它，后半段再过渡到下一张 */
-  draw(a,f){ if(!G.draw(this.n[0],{a})) return; const i=this.i, n=this.got(i+1); if(f<=.01) return; if(this.got(i,1)){ this.over(i,1,a*Math.min(1,f*2)); if(n) this.over(i+1,0,a*(f*2-1)); } else if(n) this.over(i+1,0,a*f); }
+  /* 画到第 i 张；f 是往下一张走了多少。有中间那张：过了一半就换成它，每次刷新都是一张真画面，不叠影；没有的话（布动得慢，或者来不及）才在前后两张之间过渡 */
+  draw(a,f){ if(!G.draw(this.n[0],{a})) return; const i=this.i, n=this.got(i+1); if(f<=.01) return; if(this.got(i,1)){ if(f>.49) this.over(i,1,a); } else if(n) this.over(i+1,0,a*f); }
   end(){ this.dead=1; for(const l of this.L){ for(const b of l.c.values()) done(b); l.c.clear(); } drop('film0','film1','half0','half1',this.n[0]); }
 }
 
