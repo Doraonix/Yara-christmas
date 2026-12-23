@@ -911,7 +911,7 @@ function drawClose(q){ const top=ss(0,.35,q), under=ss(.30,1,q), y0=-1.6, y1=2.4
 
 const PXROW=()=>clamp(H*.098,66,104);               // 滑多少像素织一行
 const Knit={
-  enter(){ S={pos:T0,t:T0,v:0,mode:'free',dir:0,gate:null,card:null,at:0,stay:0,turn:0,lit:0,lay:0,sm:0,idle:0,hint:0,sway:0,tapTo:null,row:0,px:10,hist:[]}; P.x0=P.x; P.y0=P.y; G.light=CLOSE.slice();   // 手指可能从拉线开始就一直没抬
+  enter(){ S={pos:T0,t:T0,v:0,mode:'free',dir:0,gate:null,card:null,at:0,stay:0,turn:0,lit:0,lay:0,sm:0,idle:0,hint:0,sway:0,kick:0,tapTo:null,row:0,px:10,hist:[]}; P.x0=P.x; P.y0=P.y; G.light=CLOSE.slice();   // 手指可能从拉线开始就一直没抬
     drop('opened'); $('shade').style.opacity=0; },
   update(dt){ const s=S; s.time=(s.time||0)+dt; s.idle+=dt; if(P.down) s.idle=0;
     // 手松开后：先滑一小段，再停到最近的整行
@@ -923,6 +923,7 @@ const Knit={
     // 画面跟着手走，但不快过眼睛，也不快过素材；快到有话的那一行时放慢
     const vmax=(g!=null&&s.t>g-1.1&&s.t<g)?2.1:(s.rest>0?1.5:9); s.rest=Math.max(0,(s.rest||0)-dt); let n=s.t+clamp((s.pos-s.t)*(1-Math.exp(-dt/.075)),-vmax*dt,vmax*dt); if(Math.abs(s.pos-n)<.002) n=s.pos;
     if(!this.stock(n)){ n=s.t; s.pos+=(s.t-s.pos)*.15; } const sp=(n-s.t)/Math.max(dt,.001); s.t=n; s.sp=(s.sp||0)+(sp-(s.sp||0))*(1-Math.exp(-dt/.08));
+    const kick=s.kick*(1-Math.exp(-dt/.1)); s.kick-=kick; s.sway=clamp(s.sway+kick,-1,1); if(Math.abs(s.kick)<1e-4) s.kick=0;   // 翻一组字，线跟着轻轻晃一下：慢慢荡起来，不是一下跳过去
     s.sway+=(clamp(s.sp*.12,-1,1)-s.sway)*(1-Math.exp(-dt/.18)); s.sm+=(ss(.7,2.4,Math.abs(s.sp))-s.sm)*(1-Math.exp(-dt/.12)); if(s.sm<.001) s.sm=0;
     const row=Math.floor(s.t+1e-4); if(row!==s.row){ if(row>s.row) Sound.row(row,s.sp); s.row=row; } Sound.knit(Math.min(1,Math.abs(s.sp)/6),s.t);
     // 有话的那一行：停稳了字就弹出来。离开时等字淡完日期才换，免得“第一次约会”落在别的日子上
@@ -947,7 +948,7 @@ const Knit={
   show(j,i,d){ const s=S, l=DAYS.get(j), k=flip(s.card&&s.card.k,l[i],d), n=[...String(l[i]===ROW6?TEXT.row6:l[i]).replace(/\s/g,'')].length; s.card={j,i,k,n:l.length,len:n,t:0,lock:d?.8:Math.min(2.6,1+.1*n),tap:d?.5:1.2}; s.idle=0; },   // lock：刚出来的这一小会儿不接着翻，免得一阵快滑把字滑过去了
   hide(){ const s=S; if(s.lit>.25) s.rest=.55; hush(s.card.k); s.from=s.card.j; s.card=null; s.turn=0; },
   /* d=1 下一组，-1 上一组。返回 false：已经到头了 */
-  turn(d){ const s=S, c=s.card, i=c.i+d; if(i>=0&&i<c.n){ this.show(c.j,i,d); s.sway=clamp(s.sway+d*.5,-1,1); return true; } if(d>0) seen.add(c.j); return false; },
+  turn(d){ const s=S, c=s.card, i=c.i+d; if(i>=0&&i<c.n){ this.show(c.j,i,d); s.kick+=d*.9; return true; } if(d>0) seen.add(c.j); return false; },
   /* 点一下：有字就换下一组，看完了返回 false 接着织。重看时字刚出来就点，也当作接着织 */
   tap(){ const s=S, c=s.card; if(!c) return this.held(); if(!seen.has(c.j)){ if(c.t<c.tap) return true; } else if(c.t<.9) return false; return this.turn(1); },
   down(){ const s=S; s.v=0; s.tapTo=null; s.hist=[]; s.turn=0; s.used=s.free=false; },
